@@ -74,6 +74,21 @@ object ServerDrafts {
     private val VMESS_SECURITIES =
         setOf("auto", "none", "zero", "aes-128-cfb", "aes-128-gcm", "chacha20-poly1305")
 
+    // Keep this list aligned with sing-box's outbound Shadowsocks schema.
+    // Accepting an arbitrary method only postpones the failure until startup.
+    private val SHADOWSOCKS_METHODS =
+        setOf(
+            "none", "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
+            "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
+            "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm",
+            "2022-blake3-chacha20-poly1305", "aes-128-ctr", "aes-192-ctr",
+            "aes-256-ctr", "aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
+            "rc4-md5", "chacha20-ietf", "xchacha20",
+        )
+
+    private val TUIC_CONGESTION_CONTROLS = setOf("cubic", "new_reno", "bbr")
+    private val TUIC_RELAY_MODES = setOf("native", "quic")
+
     private val SUPPORTED_TRANSPORTS =
         setOf("tcp", "ws", "grpc", "httpupgrade", "http")
 
@@ -172,6 +187,12 @@ object ServerDrafts {
         if (draft.protocol == Importer.Protocol.SHADOWSOCKS && security != "none") {
             throw IllegalArgumentException("Shadowsocks n'utilise pas ce bloc TLS.")
         }
+        if (draft.protocol == Importer.Protocol.SHADOWSOCKS) {
+            val method = draft.shadowsocksMethod.trim().lowercase()
+            if (method !in SHADOWSOCKS_METHODS) {
+                throw IllegalArgumentException("Méthode Shadowsocks non supportée : ${draft.shadowsocksMethod}.")
+            }
+        }
         if (security !in setOf("none", "tls", "reality")) {
             throw IllegalArgumentException("Sécurité inconnue : ${draft.security}.")
         }
@@ -249,8 +270,16 @@ object ServerDrafts {
                             if (draft.tuicPassword.trim().isBlank()) throw IllegalArgumentException("Mot de passe TUIC requis.")
                             put("uuid", identity)
                             put("password", draft.tuicPassword.trim())
-                            if (draft.tuicCongestionControl.trim().isNotBlank()) put("congestion_control", draft.tuicCongestionControl.trim().lowercase())
-                            if (draft.tuicRelayMode.trim().isNotBlank()) put("udp_relay_mode", draft.tuicRelayMode.trim().lowercase())
+                            val congestion = draft.tuicCongestionControl.trim().lowercase().ifBlank { "bbr" }
+                            if (congestion !in TUIC_CONGESTION_CONTROLS) {
+                                throw IllegalArgumentException("Contrôle de congestion TUIC non supporté : ${draft.tuicCongestionControl}.")
+                            }
+                            val relayMode = draft.tuicRelayMode.trim().lowercase().ifBlank { "native" }
+                            if (relayMode !in TUIC_RELAY_MODES) {
+                                throw IllegalArgumentException("Mode relais UDP TUIC non supporté : ${draft.tuicRelayMode}.")
+                            }
+                            put("congestion_control", congestion)
+                            put("udp_relay_mode", relayMode)
                         }
                         else -> throw IllegalArgumentException("Protocole non pris en charge par l'éditeur.")
                     }

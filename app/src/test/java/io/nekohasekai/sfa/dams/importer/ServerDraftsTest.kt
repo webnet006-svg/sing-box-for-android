@@ -226,6 +226,29 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun rejectsUnsupportedShadowsocksAndTuicOptions() {
+        val shadowsocks =
+            ServerDraft(
+                protocol = Importer.Protocol.SHADOWSOCKS,
+                host = "ss.example.com",
+                identity = "secret",
+                shadowsocksMethod = "made-up-cipher",
+            )
+        assertThrows(IllegalArgumentException::class.java) { ServerDrafts.build(shadowsocks) }
+
+        val tuic =
+            ServerDraft(
+                protocol = Importer.Protocol.TUIC,
+                host = "tuic.example.com",
+                identity = "11111111-2222-3333-4444-555555555555",
+                tuicPassword = "secret",
+                security = "tls",
+                tuicCongestionControl = "reno",
+            )
+        assertThrows(IllegalArgumentException::class.java) { ServerDrafts.build(tuic) }
+    }
+
+    @Test
     fun fromConfigIgnoresUnsupportedOutbounds() {
         assertNull(ServerDrafts.fromConfig("pas du json"))
         assertNull(ServerDrafts.fromConfig("""{"outbounds":[{"type":"direct","tag":"direct"}]}"""))
