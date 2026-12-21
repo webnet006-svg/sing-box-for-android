@@ -207,7 +207,12 @@ class A2MConfigDecorationsTest {
     fun dnsOverrideRejectsMalformedRemoteServer() {
         assertFalse(A2MConfigDecorations.isValidDnsServer("https://dns.google/dns-query"))
         assertFalse(A2MConfigDecorations.isValidDnsServer("dns..google"))
+        assertFalse(A2MConfigDecorations.isValidDnsServer("-dns.google"))
+        assertFalse(A2MConfigDecorations.isValidDnsServer("dns-.google"))
+        assertFalse(A2MConfigDecorations.isValidDnsServer("1:2:3"))
+        assertFalse(A2MConfigDecorations.isValidDnsServer("1:::2"))
         assertTrue(A2MConfigDecorations.isValidDnsServer("dns.google"))
+        assertTrue(A2MConfigDecorations.isValidDnsServer("resolver-1.example.com"))
         assertTrue(A2MConfigDecorations.isValidDnsServer("1.1.1.1"))
         assertTrue(A2MConfigDecorations.isValidDnsServer("2001:4860:4860::8888"))
     }

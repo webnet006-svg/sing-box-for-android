@@ -540,12 +540,25 @@ object A2MConfigDecorations {
     internal fun isValidDnsServer(value: String): Boolean {
         val server = value.trim().removePrefix("[").removeSuffix("]")
         if (server.isBlank() || server.length > 253 || server.any { it.isWhitespace() || it == '/' }) return false
-        if (server.contains(':')) return server.matches(Regex("^[0-9a-fA-F:]+$"))
+        if (server.contains(':')) {
+            // Accept compressed IPv6, but reject empty/overlong groups and
+            // malformed triple-colon forms without performing DNS I/O.
+            if (!server.matches(Regex("^[0-9a-fA-F:]+$")) || server.contains(":::")) return false
+            val hasCompression = server.contains("::")
+            val groups = server.split(':')
+            if (groups.any { it.length > 4 }) return false
+            return if (hasCompression) groups.count { it.isNotEmpty() } < 8 else groups.size == 8
+        }
         if (server.matches(Regex("^[0-9.]+$"))) {
             val parts = server.split('.')
             return parts.size == 4 && parts.all { it.toIntOrNull()?.let { octet -> octet in 0..255 } == true }
         }
-        return server.matches(Regex("^(?=.{1,253}$)(?!.*\\.\\.)(?![.])[A-Za-z0-9.-]+(?<![.])$"))
+        if (!server.matches(Regex("^[A-Za-z0-9.-]+$"))) return false
+        return server.split('.').all { label ->
+            label.isNotEmpty() && label.length <= 63 &&
+                label.first().isLetterOrDigit() && label.last().isLetterOrDigit() &&
+                label.all { it.isLetterOrDigit() || it == '-' }
+        }
     }
 
     // ── Contournement des réseaux privés ─────────────────────────────────────

@@ -324,6 +324,9 @@ fun A2MSettingsDnsScreen(
             firstRun.value = false
             return@LaunchedEffect
         }
+        // Keep the field editable while typing, but never persist or reload a
+        // DNS configuration that the engine will reject.
+        if (overrideEnabled && (!remoteServerValid || !bootstrapServerValid)) return@LaunchedEffect
         Settings.dnsOverrideEnabled = overrideEnabled
         Settings.dnsRemoteType = remoteType
         Settings.dnsRemoteServer = remoteServer.trim()
@@ -461,6 +464,13 @@ fun A2MSettingsDnsScreen(
                             text = "Bootstrap invalide : une adresse IP IPv4 ou IPv6 est requise.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (!remoteServerValid || !bootstrapServerValid) {
+                        Text(
+                            text = "Correction requise avant application : le tunnel conserve le dernier DNS valide.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = A2MColors.Faint,
                         )
                     }
                     Text(
@@ -862,6 +872,9 @@ fun A2MSettingsEngineScreen(
             firstRun.value = false
             return@LaunchedEffect
         }
+        // Do not replace a working MTU with an invalid transient value while
+        // the numeric field is being edited.
+        if (mtuMode == "custom" && mtuCustom !in 576..1500) return@LaunchedEffect
         Settings.engineMtuMode = mtuMode
         Settings.engineMtuCustom = mtuCustom
         Settings.engineStackMode = stackMode
