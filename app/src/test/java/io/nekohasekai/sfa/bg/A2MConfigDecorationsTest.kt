@@ -595,4 +595,36 @@ class A2MConfigDecorationsTest {
         assertTrue("TLS / SNI" in result.skipped)
         assertFalse("TLS / SNI" in result.applied)
     }
+
+    @Test
+    fun decorateKeepsDnsAndAdBlockIndependent() {
+        val config = """{"outbounds":[{"type":"vmess","tag":"proxy"}],"route":{"rules":[]}}"""
+        val dns = A2MConfigDecorations.DnsOverride("https", "1.1.1.1", "9.9.9.9")
+
+        val dnsOnly = parse(
+            A2MConfigDecorations.decorate(
+                raw = config,
+                bypassPrivate = false,
+                dns = dns,
+                engine = null,
+                adBlock = false,
+                hotspotPort = null,
+            ),
+        )
+        assertTrue(dnsOnly.containsKey("dns"))
+        assertFalse(dnsOnly["route"]!!.jsonObject["rules"]!!.jsonArray.any { it.jsonObject.containsKey("rule_set") })
+
+        val adBlockOnly = parse(
+            A2MConfigDecorations.decorate(
+                raw = config,
+                bypassPrivate = false,
+                dns = null,
+                engine = null,
+                adBlock = true,
+                hotspotPort = null,
+            ),
+        )
+        assertFalse(adBlockOnly.containsKey("dns"))
+        assertTrue(adBlockOnly["route"]!!.jsonObject["rules"]!!.jsonArray.any { it.jsonObject.containsKey("rule_set") })
+    }
 }

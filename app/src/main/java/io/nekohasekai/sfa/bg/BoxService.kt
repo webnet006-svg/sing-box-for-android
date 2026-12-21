@@ -273,16 +273,13 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             try {
                 Libbox.checkConfig(effectiveContent)
             } catch (e: Exception) {
-                // A remote ad rule-set must never make the VPN unusable.
-                // Retry validation without the optional decoration and keep
-                // the service available; the UI can report the degraded mode.
-                if (!Settings.adBlockEnabled) {
+                val fallback = validatedOptionalFallback(content)
+                if (fallback == null) {
                     stopAndAlert(Alert.CreateService, e.message)
                     return
                 }
-                effectiveContent = effectiveContent(content, adBlock = false)
-                _adBlockSessionState.value = AdBlockSessionState.Failed
-                Log.w(TAG, "Adblock configuration rejected, starting without adblock", e)
+                effectiveContent = fallback.content
+                reportOptionalFallback(fallback.disabledOptions, e)
             }
 
             val serviceOverride =
@@ -311,12 +308,11 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 // => réécriture de la pile TUN en "system" et nouvelle tentative unique.
                 val fallbackContent = buildStackFallbackContent(effectiveContent, e.message)
                 if (fallbackContent == null) {
-                    if (Settings.adBlockEnabled) {
-                        val withoutAdBlock = effectiveContent(content, adBlock = false)
+                    val optionalFallback = validatedOptionalFallback(content)
+                    if (optionalFallback != null) {
                         try {
-                            commandServer.startOrReloadService(withoutAdBlock, serviceOverride)
-                            _adBlockSessionState.value = AdBlockSessionState.Failed
-                            Log.w(TAG, "Tunnel started without adblock after rule-set failure")
+                            commandServer.startOrReloadService(optionalFallback.content, serviceOverride)
+                            reportOptionalFallback(optionalFallback.disabledOptions, e)
                         } catch (retryError: Exception) {
                             stopAndAlert(Alert.CreateService, retryError.message)
                             return
@@ -324,16 +320,6 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                     } else {
                         stopAndAlert(Alert.CreateService, e.message)
                         return
-                    }
-                    // The optional feature was rejected; continue with the VPN.
-                    if (Settings.adBlockEnabled) {
-                        Log.w(TAG, "Adblock disabled for this session after startup failure")
-                        GlobalEventBus.tryEmit(
-                            UiEvent.WarningMessage(
-                                "Le tunnel est connecté, mais l'Ad blocker n'a pas pu charger sa liste. " +
-                                    "Le blocage des publicités n'est pas actif pour cette session.",
-                            ),
-                        )
                     }
                 } else {
                     Log.w(TAG, "gVisor stack unavailable, retrying with system stack")
@@ -386,10 +372,19 @@ class BoxService(private val service: Service, private val platformInterface: Pl
      * configuration avec `"stack": "system"`, sinon null.
      */
     /** Contenu effectivement chargé : config du profil + décorations A2M (LAN, DNS, moteur, pub). */
-    private fun effectiveContent(raw: String, adBlock: Boolean = Settings.adBlockEnabled): String {
+    private data class OptionalDecorationFallback(
+        val content: String,
+        val disabledOptions: Set<String>,
+    )
+
+    private fun effectiveContent(
+        raw: String,
+        adBlock: Boolean = Settings.adBlockEnabled,
+        dnsOverrideEnabled: Boolean = Settings.dnsOverrideEnabled,
+    ): String {
         _adBlockSessionState.value = if (adBlock) AdBlockSessionState.Loading else AdBlockSessionState.Disabled
         val dnsOverride =
-            if (Settings.dnsOverrideEnabled) {
+            if (dnsOverrideEnabled) {
                 A2MConfigDecorations.DnsOverride(
                     type = Settings.dnsRemoteType,
                     remoteServer = Settings.dnsRemoteServer.trim(),
@@ -451,6 +446,51 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             )
         }
         return result.content
+    }
+
+    /**
+     * Finds the least destructive valid configuration when an optional
+     * decoration makes the engine reject the profile. AdBlock and DNS are
+     * tested independently so a broken DNS override does not unnecessarily
+     * disable the ad blocker, and vice versa.
+     */
+    private fun validatedOptionalFallback(raw: String): OptionalDecorationFallback? {
+        val adBlockEnabled = Settings.adBlockEnabled
+        val dnsEnabled = Settings.dnsOverrideEnabled
+        if (!adBlockEnabled && !dnsEnabled) return null
+
+        val candidates = buildList {
+            if (adBlockEnabled) add(false to dnsEnabled)
+            if (dnsEnabled) add(adBlockEnabled to false)
+            if (adBlockEnabled && dnsEnabled) add(false to false)
+        }
+        for ((keepAdBlock, keepDns) in candidates) {
+            val candidate = effectiveContent(raw, adBlock = keepAdBlock, dnsOverrideEnabled = keepDns)
+            try {
+                Libbox.checkConfig(candidate)
+            } catch (_: Exception) {
+                continue
+            }
+            val disabled = buildSet {
+                if (adBlockEnabled && !keepAdBlock) add("AdBlock")
+                if (dnsEnabled && !keepDns) add("DNS personnalisé")
+            }
+            return OptionalDecorationFallback(candidate, disabled)
+        }
+        return null
+    }
+
+    private fun reportOptionalFallback(disabledOptions: Set<String>, cause: Throwable? = null) {
+        if (disabledOptions.contains("AdBlock")) {
+            _adBlockSessionState.value = AdBlockSessionState.Failed
+        }
+        val disabled = disabledOptions.joinToString(" et ")
+        Log.w(TAG, "Options facultatives désactivées pour cette session: $disabled", cause)
+        GlobalEventBus.tryEmit(
+            UiEvent.WarningMessage(
+                "Le tunnel est connecté, mais $disabled n'a pas pu être appliqué pour cette session.",
+            ),
+        )
     }
 
     private fun buildStackFallbackContent(content: String, cause: String?): String? {
@@ -520,29 +560,16 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         try {
             Libbox.checkConfig(effectiveContent)
         } catch (error: Exception) {
-            if (!Settings.adBlockEnabled) {
+            val fallback = validatedOptionalFallback(content)
+            if (fallback == null) {
                 Log.e(TAG, "Rejected invalid configuration reload; keeping current tunnel", error)
                 GlobalEventBus.tryEmit(
                     UiEvent.ErrorMessage("Configuration invalide : le tunnel actuel est conservé. ${error.message.orEmpty()}"),
                 )
                 return
             }
-            val withoutAdBlock = effectiveContent(content, adBlock = false)
-            try {
-                Libbox.checkConfig(withoutAdBlock)
-                effectiveContent = withoutAdBlock
-                _adBlockSessionState.value = AdBlockSessionState.Failed
-                GlobalEventBus.tryEmit(
-                    UiEvent.WarningMessage("La configuration Ad blocker est invalide. Le tunnel actuel est conservé ou rechargé sans blocage."),
-                )
-            } catch (fallbackError: Exception) {
-                _adBlockSessionState.value = AdBlockSessionState.Error
-                Log.e(TAG, "Rejected invalid reload and Ad blocker fallback; keeping current tunnel", fallbackError)
-                GlobalEventBus.tryEmit(
-                    UiEvent.ErrorMessage("La nouvelle configuration est invalide ; le tunnel actuel est conservé. ${fallbackError.message.orEmpty()}"),
-                )
-                return
-            }
+            effectiveContent = fallback.content
+            reportOptionalFallback(fallback.disabledOptions, error)
         }
         lastProfileName = profile.name
         val serviceOverride =
@@ -569,17 +596,11 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             // the UI reports a misleading RPC EOF while the tunnel is stopped.
             val fallbackContent = buildStackFallbackContent(effectiveContent, e.message)
             if (fallbackContent == null) {
-                if (Settings.adBlockEnabled) {
+                val optionalFallback = validatedOptionalFallback(content)
+                if (optionalFallback != null) {
                     try {
-                        commandServer.startOrReloadService(effectiveContent(content, adBlock = false), serviceOverride)
-                        _adBlockSessionState.value = AdBlockSessionState.Failed
-                        Log.w(TAG, "Tunnel reloaded without adblock after rule-set failure")
-                        GlobalEventBus.tryEmit(
-                            UiEvent.WarningMessage(
-                                "Le tunnel reste actif, mais l'Ad blocker n'a pas pu charger sa liste " +
-                                    "et n'est pas appliqué à cette session.",
-                            ),
-                        )
+                        commandServer.startOrReloadService(optionalFallback.content, serviceOverride)
+                        reportOptionalFallback(optionalFallback.disabledOptions, e)
                     } catch (retryError: Exception) {
                         // Keep the current service alive when possible. A failed
                         // optional reload must not turn a connected VPN off.
