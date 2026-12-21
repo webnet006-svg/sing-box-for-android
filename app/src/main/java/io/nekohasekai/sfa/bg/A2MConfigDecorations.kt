@@ -536,6 +536,18 @@ object A2MConfigDecorations {
         }
     }
 
+    /** Valide un nom DNS ou une adresse IP sans effectuer de résolution réseau. */
+    internal fun isValidDnsServer(value: String): Boolean {
+        val server = value.trim().removePrefix("[").removeSuffix("]")
+        if (server.isBlank() || server.length > 253 || server.any { it.isWhitespace() || it == '/' }) return false
+        if (server.contains(':')) return server.matches(Regex("^[0-9a-fA-F:]+$"))
+        if (server.matches(Regex("^[0-9.]+$"))) {
+            val parts = server.split('.')
+            return parts.size == 4 && parts.all { it.toIntOrNull()?.let { octet -> octet in 0..255 } == true }
+        }
+        return server.matches(Regex("^(?=.{1,253}$)(?!.*\\.\\.)(?![.])[A-Za-z0-9.-]+(?<![.])$"))
+    }
+
     // ── Contournement des réseaux privés ─────────────────────────────────────
 
     /** Tout le trafic LAN / lien-local reste hors du tunnel. */
@@ -592,17 +604,6 @@ object A2MConfigDecorations {
                         override.remoteServer
     }
 
-    /** Valide un nom DNS ou une adresse IP sans effectuer de résolution réseau. */
-    internal fun isValidDnsServer(value: String): Boolean {
-        val server = value.trim().removePrefix("[").removeSuffix("]")
-        if (server.isBlank() || server.length > 253 || server.any { it.isWhitespace() || it == '/' }) return false
-        if (server.contains(':')) return server.matches(Regex("^[0-9a-fA-F:]+$"))
-        if (server.matches(Regex("^[0-9.]+$"))) {
-            val parts = server.split('.')
-            return parts.size == 4 && parts.all { it.toIntOrNull()?.let { octet -> octet in 0..255 } == true }
-        }
-        return server.matches(Regex("^(?=.{1,253}$)(?!.*\\.\\.)(?![.])[A-Za-z0-9.-]+(?<![.])$"))
-    }
                 put("server", server)
                 if (override.type == "https") put("path", "/dns-query")
                 if (finalTag != null) put("detour", finalTag)
