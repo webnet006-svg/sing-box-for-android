@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.BugReport
@@ -74,6 +75,7 @@ fun CrashReportDetailScreen(navController: NavController, reportId: String) {
     var isLoading by remember { mutableStateOf(true) }
     var showShareDialog by remember { mutableStateOf(false) }
     var pendingZipFile by remember { mutableStateOf<File?>(null) }
+    var pendingTextFile by remember { mutableStateOf<File?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -87,6 +89,22 @@ fun CrashReportDetailScreen(navController: NavController, reportId: String) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { output ->
                         zipFile.inputStream().use { input -> input.copyTo(output) }
+                    }
+                }
+            }
+        }
+    }
+
+    val textSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        val textFile = pendingTextFile
+        pendingTextFile = null
+        if (uri != null && textFile != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        textFile.inputStream().use { input -> input.copyTo(output) }
                     }
                 }
             }
@@ -110,6 +128,7 @@ fun CrashReportDetailScreen(navController: NavController, reportId: String) {
     }
 
     val hasConfig = report != null && CrashReportManager.hasConfigFile(report)
+    val hasLog = report != null && CrashReportManager.hasLogFile(report)
 
     fun shareReport(includeConfig: Boolean, includeLog: Boolean, useAgeEncryption: Boolean) {
         val currentReport = report ?: return
@@ -135,6 +154,16 @@ fun CrashReportDetailScreen(navController: NavController, reportId: String) {
             },
             actions = {
                 if (!isLoading && files.isNotEmpty()) {
+                    if (hasLog && report != null) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                pendingTextFile = CrashReportManager.createTextExport(report)
+                                textSaveLauncher.launch("a2m-${report.id}.txt")
+                            }
+                        }) {
+                            Icon(Icons.Default.Description, contentDescription = "Exporter le journal texte")
+                        }
+                    }
                     IconButton(onClick = { showShareDialog = true }) {
                         Icon(Icons.Default.Share, contentDescription = null)
                     }
@@ -254,7 +283,7 @@ fun CrashReportDetailScreen(navController: NavController, reportId: String) {
     if (showShareDialog && report != null) {
         ReportShareDialog(
             hasConfig = hasConfig,
-            hasLog = false,
+            hasLog = hasLog,
             onSave = { includeConfig, includeLog, useAgeEncryption ->
                 showShareDialog = false
                 scope.launch {

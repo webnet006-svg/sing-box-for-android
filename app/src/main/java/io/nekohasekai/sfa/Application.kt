@@ -65,6 +65,7 @@ class Application : Application() {
         @Suppress("OPT_IN_USAGE")
         GlobalScope.launch(Dispatchers.IO) {
             Settings.dataStore.initialize()
+            CrashReportManager.setCrashLoggingEnabled(Settings.crashLoggingEnabled)
             HookStatusClient.register(this@Application)
             PrivilegeSettingsClient.register(this@Application)
             runCatching {

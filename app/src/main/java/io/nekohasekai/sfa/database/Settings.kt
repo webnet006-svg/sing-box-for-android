@@ -175,6 +175,9 @@ object Settings {
 
     var powerReportEnabled by dataStore.boolean(SettingsKey.POWER_REPORT_ENABLED) { false }
 
+    /** Capture persistante des rapports JVM/Go après un crash. */
+    var crashLoggingEnabled by dataStore.boolean(SettingsKey.CRASH_LOGGING_ENABLED) { true }
+
     var dashboardItemOrder by dataStore.string(SettingsKey.DASHBOARD_ITEM_ORDER) { "" }
     var dashboardDisabledItems by dataStore.stringSet(SettingsKey.DASHBOARD_DISABLED_ITEMS) { emptySet() }
 

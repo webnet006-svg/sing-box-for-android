@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.bg.CrashReportManager
 import io.nekohasekai.sfa.database.ProfileManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -74,6 +75,7 @@ fun A2MDiagnosticsScreen(
 
     var checks by remember { mutableStateOf<List<Check>?>(null) }
     var profileInfo by remember { mutableStateOf<ProfileInfo?>(null) }
+    var crashLoggingEnabled by remember { mutableStateOf(CrashReportManager.isCrashLoggingEnabled()) }
 
     LaunchedEffect(serviceStatus) {
         withContext(Dispatchers.IO) {
@@ -273,6 +275,36 @@ fun A2MDiagnosticsScreen(
                     DiagnosticRow("Dernière mise à jour", info.updated)
                     DiagnosticRow("Fichier", info.fileDetail)
                 }
+            }
+        }
+
+        item { SubSectionLabel("Journalisation") }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(A2MShapes.card)
+                    .background(A2MColors.CardBrush)
+                    .border(1.dp, A2MColors.CardBorder, A2MShapes.card)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Enregistrer les crashes", style = MaterialTheme.typography.bodyLarge, color = A2MColors.Text)
+                    Text(
+                        "Conserve la cause et la stack trace pour diagnostic après redémarrage.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = A2MColors.Muted,
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = crashLoggingEnabled,
+                    onCheckedChange = {
+                        crashLoggingEnabled = it
+                        io.nekohasekai.sfa.database.Settings.crashLoggingEnabled = it
+                        CrashReportManager.setCrashLoggingEnabled(it)
+                    },
+                )
             }
         }
 

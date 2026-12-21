@@ -16,6 +16,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class CrashReport(
     val id: String,
@@ -53,6 +54,7 @@ object CrashReportManager {
 
     private lateinit var workingDir: File
     private lateinit var baseDir: File
+    private val crashLoggingEnabled = AtomicBoolean(true)
 
     private val _reports = MutableStateFlow<List<CrashReport>>(emptyList())
     val reports: StateFlow<List<CrashReport>> = _reports
@@ -65,10 +67,16 @@ object CrashReportManager {
         archivePendingJvmCrashReport()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            writePendingJvmCrashReport(thread, throwable)
+            if (crashLoggingEnabled.get()) writePendingJvmCrashReport(thread, throwable)
             previous?.uncaughtException(thread, throwable)
         }
     }
+
+    fun setCrashLoggingEnabled(enabled: Boolean) {
+        crashLoggingEnabled.set(enabled)
+    }
+
+    fun isCrashLoggingEnabled(): Boolean = crashLoggingEnabled.get()
 
     private fun writePendingJvmCrashReport(thread: Thread, throwable: Throwable) {
         try {
@@ -199,6 +207,29 @@ object CrashReportManager {
     }
 
     fun hasConfigFile(report: CrashReport): Boolean = File(report.directory, CONFIG_FILE_NAME).exists()
+
+    fun hasLogFile(report: CrashReport): Boolean =
+        File(report.directory, GO_LOG_FILE_NAME).exists() || File(report.directory, JVM_LOG_FILE_NAME).exists()
+
+    /** Creates a plain-text export containing metadata and crash logs, never the raw configuration. */
+    suspend fun createTextExport(report: CrashReport): File = withContext(Dispatchers.IO) {
+        val exportDir = File(Application.application.cacheDir, CRASH_REPORTS_DIR_NAME)
+        exportDir.mkdirs()
+        val exportFile = File(exportDir, "${report.id}.txt")
+        val text = buildString {
+            appendLine("A2M-TUN crash report")
+            appendLine("Report: ${report.id}")
+            appendLine()
+            availableFiles(report).forEach { file ->
+                if (file.kind == CrashReportFile.Kind.CONFIG) return@forEach
+                appendLine("===== ${file.displayName} =====")
+                appendLine(loadFileContent(file))
+                appendLine()
+            }
+        }
+        exportFile.writeText(text)
+        exportFile
+    }
 
     suspend fun createZipArchive(report: CrashReport, includeConfig: Boolean, includeLog: Boolean, useAgeEncryption: Boolean): File = withContext(Dispatchers.IO) {
         val cacheDir = File(Application.application.cacheDir, CRASH_REPORTS_DIR_NAME)

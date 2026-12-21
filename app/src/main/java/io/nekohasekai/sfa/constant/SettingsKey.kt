@@ -75,6 +75,7 @@ object SettingsKey {
 
     // Power report
     const val POWER_REPORT_ENABLED = "power_report_enabled"
+    const val CRASH_LOGGING_ENABLED = "crash_logging_enabled"
 
     // dashboard
     const val DASHBOARD_ITEM_ORDER = "dashboard_item_order"
