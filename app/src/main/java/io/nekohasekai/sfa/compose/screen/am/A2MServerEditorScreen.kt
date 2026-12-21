@@ -142,9 +142,10 @@ fun A2MServerEditorScreen(
     val securityOptions =
         when (draft.protocol) {
             Importer.Protocol.VLESS -> listOf("none", "tls", "reality")
+            Importer.Protocol.TROJAN -> listOf("tls", "reality")
             Importer.Protocol.SHADOWSOCKS, Importer.Protocol.SSH -> listOf("none")
             Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC -> listOf("tls")
-            else -> listOf("none", "tls")
+            Importer.Protocol.VMESS -> listOf("none", "tls")
         }
     val preview =
         if (showPreview) {
