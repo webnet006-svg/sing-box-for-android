@@ -56,6 +56,7 @@ import io.nekohasekai.sfa.compose.base.rememberApplyServiceChangeNotifier
 import io.nekohasekai.sfa.compose.screen.dashboard.DashboardViewModel
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.bg.A2MConfigDecorations
 import io.nekohasekai.sfa.database.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -297,6 +298,11 @@ fun A2MSettingsDnsScreen(
     var remoteType by remember { mutableStateOf(Settings.dnsRemoteType) }
     var remoteServer by remember { mutableStateOf(Settings.dnsRemoteServer) }
     var bootstrapServer by remember { mutableStateOf(Settings.dnsBootstrapServer) }
+    val remoteServerValid = remember(remoteServer) { A2MConfigDecorations.isValidDnsServer(remoteServer) }
+    val bootstrapServerValid = remember(bootstrapServer) {
+        val value = bootstrapServer.trim()
+        A2MConfigDecorations.isIpLiteral(value)
+    }
 
     // Serveurs déclarés par la configuration (affichés quand le remplacement est désactivé).
     val uiState by dashboardViewModel.uiState.collectAsState()
@@ -412,9 +418,9 @@ fun A2MSettingsDnsScreen(
                         onValueChange = { remoteServer = it },
                         placeholder = "1.1.1.1",
                     )
-                    if (remoteServer.isBlank()) {
+                    if (!remoteServerValid) {
                         Text(
-                            text = "Serveur vide : le DNS personnalisé ne sera pas appliqué.",
+                            text = "Serveur DNS invalide : utilisez une adresse IP ou un nom d'hôte sans URL.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -450,9 +456,9 @@ fun A2MSettingsDnsScreen(
                         onValueChange = { bootstrapServer = it },
                         placeholder = "1.1.1.1",
                     )
-                    if (bootstrapServer.isBlank()) {
+                    if (!bootstrapServerValid) {
                         Text(
-                            text = "Bootstrap vide : le nom du serveur ne pourra pas être résolu.",
+                            text = "Bootstrap invalide : une adresse IP IPv4 ou IPv6 est requise.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

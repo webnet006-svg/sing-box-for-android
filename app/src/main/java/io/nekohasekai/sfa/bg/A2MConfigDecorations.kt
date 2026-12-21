@@ -521,7 +521,7 @@ object A2MConfigDecorations {
         return authority to null
     }
 
-    private fun isIpLiteral(value: String): Boolean {
+    internal fun isIpLiteral(value: String): Boolean {
         val host = value.trim().removePrefix("[").removeSuffix("]").substringBefore('%')
         if (host.isEmpty()) return false
         if (host.contains(':')) {
@@ -572,7 +572,7 @@ object A2MConfigDecorations {
             // Invalid overrides are reported to the service; never silently keep
             // the old DNS while the preference claims the override is active.
             require(override.type in setOf("https", "tls", "quic", "udp")) { "Type DNS non pris en charge : ${override.type}" }
-            require(override.remoteServer.isNotBlank()) { "Serveur DNS distant vide" }
+            require(isValidDnsServer(override.remoteServer)) { "Serveur DNS distant invalide" }
             require(override.bootstrapServer.isNotBlank() &&
                 // Le bootstrap est un serveur UDP sans resolver : il doit être
                 // une adresse IP littérale, sinon il ne peut pas démarrer.
@@ -590,7 +590,19 @@ object A2MConfigDecorations {
                         canonicalDnsHost(override.remoteServer)
                     } else {
                         override.remoteServer
-                    }
+    }
+
+    /** Valide un nom DNS ou une adresse IP sans effectuer de résolution réseau. */
+    internal fun isValidDnsServer(value: String): Boolean {
+        val server = value.trim().removePrefix("[").removeSuffix("]")
+        if (server.isBlank() || server.length > 253 || server.any { it.isWhitespace() || it == '/' }) return false
+        if (server.contains(':')) return server.matches(Regex("^[0-9a-fA-F:]+$"))
+        if (server.matches(Regex("^[0-9.]+$"))) {
+            val parts = server.split('.')
+            return parts.size == 4 && parts.all { it.toIntOrNull()?.let { octet -> octet in 0..255 } == true }
+        }
+        return server.matches(Regex("^(?=.{1,253}$)(?!.*\\.\\.)(?![.])[A-Za-z0-9.-]+(?<![.])$"))
+    }
                 put("server", server)
                 if (override.type == "https") put("path", "/dns-query")
                 if (finalTag != null) put("detour", finalTag)

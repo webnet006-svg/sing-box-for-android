@@ -203,6 +203,15 @@ class A2MConfigDecorationsTest {
         }
     }
 
+    @Test
+    fun dnsOverrideRejectsMalformedRemoteServer() {
+        assertFalse(A2MConfigDecorations.isValidDnsServer("https://dns.google/dns-query"))
+        assertFalse(A2MConfigDecorations.isValidDnsServer("dns..google"))
+        assertTrue(A2MConfigDecorations.isValidDnsServer("dns.google"))
+        assertTrue(A2MConfigDecorations.isValidDnsServer("1.1.1.1"))
+        assertTrue(A2MConfigDecorations.isValidDnsServer("2001:4860:4860::8888"))
+    }
+
     // ── Normalisation DNS legacy ──────────────────────────────────────────────
 
     @Test

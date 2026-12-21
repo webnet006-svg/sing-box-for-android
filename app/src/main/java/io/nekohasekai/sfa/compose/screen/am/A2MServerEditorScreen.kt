@@ -85,6 +85,7 @@ fun A2MServerEditorScreen(
     var alterIdText by remember { mutableStateOf("0") }
     var loading by remember { mutableStateOf(profileId != null) }
     var isRemote by remember { mutableStateOf(false) }
+    var isEditable by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showPreview by remember { mutableStateOf(false) }
@@ -99,6 +100,7 @@ fun A2MServerEditorScreen(
     LaunchedEffect(profileId) {
         if (profileId == null) {
             applyDraft(draft.copy(name = ""))
+            isEditable = true
             loading = false
             return@LaunchedEffect
         }
@@ -120,11 +122,12 @@ fun A2MServerEditorScreen(
             val (name, remote, content) = loaded
             isRemote = remote
             val parsed = if (remote) null else ServerDrafts.fromConfig(content)
+            isEditable = remote || parsed != null
             applyDraft((parsed ?: ServerDraft()).copy(name = name))
             if (remote) {
                 message = "Profil d'abonnement : la configuration vient du serveur distant."
             } else if (parsed == null) {
-                message = "Configuration actuelle non reconnue par l'éditeur ; les champs sont vides."
+                message = "Configuration non prise en charge par l'éditeur : modification désactivée pour éviter de l'écraser."
             }
         }
         loading = false
@@ -193,6 +196,21 @@ fun A2MServerEditorScreen(
                 CircularProgressIndicator()
             }
             return@Column
+        }
+
+        if (!isEditable && !isRemote) {
+            A2MEditorCard(title = "Configuration conservée") {
+                Text(
+                    text = "Ce protocole n'est pas encore éditable dans le formulaire. La configuration originale est protégée et ne sera pas remplacée.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = A2MColors.Muted,
+                )
+                Text(
+                    text = "Utilise l'import/export JSON ou le fichier .a2m protégé pour la modifier sans perte de champs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = A2MColors.Text,
+                )
+            }
         }
 
         // ── Protocole ──
@@ -423,7 +441,7 @@ fun A2MServerEditorScreen(
         // ── Actions ──
         OutlinedButton(
             onClick = {
-                if (saving || isRemote) return@OutlinedButton
+                if (saving || isRemote || !isEditable) return@OutlinedButton
                 val config =
                     try {
                         ServerDrafts.buildConfig(draft)
@@ -451,7 +469,7 @@ fun A2MServerEditorScreen(
                     }
                 }
             },
-            enabled = !saving && !isRemote,
+            enabled = !saving && !isRemote && isEditable,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(text = if (saving) "Enregistrement…" else "Enregistrer le serveur")
