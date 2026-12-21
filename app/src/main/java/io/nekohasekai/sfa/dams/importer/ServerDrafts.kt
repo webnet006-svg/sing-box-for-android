@@ -44,7 +44,12 @@ data class ServerDraft(
     val sshHostKey: String = "",
 ) {
     val identityLabel: String
-        get() = if (protocol == Importer.Protocol.TROJAN || protocol == Importer.Protocol.SSH) "Mot de passe" else "UUID"
+        get() =
+            when (protocol) {
+                Importer.Protocol.TROJAN -> "Mot de passe"
+                Importer.Protocol.SSH -> "Mot de passe (facultatif si clé)"
+                else -> "UUID"
+            }
 }
 
 object ServerDrafts {
@@ -121,7 +126,7 @@ object ServerDrafts {
         if (host.isBlank()) throw IllegalArgumentException("Adresse du serveur requise.")
         if (draft.port !in 1..65535) throw IllegalArgumentException("Port invalide (1 à 65535).")
         val identity = draft.identity.trim()
-        if (identity.isBlank()) {
+        if (identity.isBlank() && draft.protocol != Importer.Protocol.SSH) {
             throw IllegalArgumentException(
                 if (draft.protocol == Importer.Protocol.TROJAN) "Mot de passe requis." else "UUID requis.",
             )
@@ -224,7 +229,12 @@ object ServerDrafts {
             host = host,
             port = draft.port,
             outbound = outbound,
-            dedupKey = "${draft.protocol.key}|${host.lowercase()}|${draft.port}|$identity",
+            dedupKey =
+                if (draft.protocol == Importer.Protocol.SSH) {
+                    "${draft.protocol.key}|${host.lowercase()}|${draft.port}|${draft.sshUser.trim()}|${draft.sshHostKey.trim()}"
+                } else {
+                    "${draft.protocol.key}|${host.lowercase()}|${draft.port}|$identity"
+                },
         )
     }
 

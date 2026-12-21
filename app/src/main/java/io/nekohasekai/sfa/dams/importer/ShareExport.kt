@@ -53,6 +53,11 @@ object ShareExport {
     ): Exported? {
         val draft = ServerDrafts.fromConfig(config)
         if (draft != null) {
+            // Une clé privée ne doit jamais être placée dans un lien, même
+            // compressé : seul le fichier .a2m protégé peut la transporter.
+            if (draft.protocol == Importer.Protocol.SSH && draft.sshPrivateKey.isNotBlank()) {
+                return null
+            }
             val shareUri = shareUri(draft, name)
             return Exported(
                 protocolLabel = draft.protocol.label,

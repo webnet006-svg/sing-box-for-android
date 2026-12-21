@@ -124,6 +124,24 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun buildsSshWithPrivateKeyOnly() {
+        val draft =
+            ServerDraft(
+                protocol = Importer.Protocol.SSH,
+                host = "ssh.exemple.com",
+                port = 22,
+                sshUser = "tunnel",
+                sshPrivateKey = "-----BEGIN OPENSSH PRIVATE KEY-----\nkey\n-----END OPENSSH PRIVATE KEY-----",
+                sshHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake",
+            )
+
+        val outbound = outboundOf(ServerDrafts.buildConfig(draft))
+        assertFalse(outbound.containsKey("password"))
+        assertEquals("tunnel", outbound["user"]!!.jsonPrimitive.content)
+        assertTrue(outbound["private_key"]!!.jsonPrimitive.content.startsWith("-----BEGIN"))
+    }
+
+    @Test
     fun roundTripsThroughConfig() {
         val draft =
             ServerDraft(

@@ -85,6 +85,23 @@ class ShareExportTest {
     }
 
     @Test
+    fun refusesShareLinksForSshPrivateKeys() {
+        val config =
+            ServerDrafts.buildConfig(
+                ServerDraft(
+                    protocol = Importer.Protocol.SSH,
+                    host = "ssh.exemple.com",
+                    port = 22,
+                    sshUser = "tunnel",
+                    sshPrivateKey = "-----BEGIN OPENSSH PRIVATE KEY-----\nkey\n-----END OPENSSH PRIVATE KEY-----",
+                    sshHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake",
+                ),
+            )
+
+        assertNull(ShareExport.export(config, "SSH clé"))
+    }
+
+    @Test
     fun codedLinkCarriesFullConfig() {
         val config = ServerDrafts.buildConfig(vlessDraft)
         val coded = ShareExport.codedLink(config)
