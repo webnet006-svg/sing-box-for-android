@@ -86,6 +86,8 @@ fun A2MServerEditorScreen(
     var loading by remember { mutableStateOf(profileId != null) }
     var isRemote by remember { mutableStateOf(false) }
     var isEditable by remember { mutableStateOf(true) }
+    var formSupported by remember { mutableStateOf(true) }
+    var rawConfig by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showPreview by remember { mutableStateOf(false) }
@@ -101,6 +103,8 @@ fun A2MServerEditorScreen(
         if (profileId == null) {
             applyDraft(draft.copy(name = ""))
             isEditable = true
+            formSupported = true
+            rawConfig = ""
             loading = false
             return@LaunchedEffect
         }
@@ -121,13 +125,15 @@ fun A2MServerEditorScreen(
         } else {
             val (name, remote, content) = loaded
             isRemote = remote
+            rawConfig = content
             val parsed = if (remote) null else ServerDrafts.fromConfig(content)
-            isEditable = remote || parsed != null
+            isEditable = !remote
+            formSupported = parsed != null
             applyDraft((parsed ?: ServerDraft()).copy(name = name))
             if (remote) {
                 message = "Profil d'abonnement : la configuration vient du serveur distant."
             } else if (parsed == null) {
-                message = "Configuration non prise en charge par l'éditeur : modification désactivée pour éviter de l'écraser."
+                message = "Ce protocole n'a pas encore de formulaire dédié. La configuration complète est conservée et modifiable ci-dessous."
             }
         }
         loading = false
@@ -140,7 +146,11 @@ fun A2MServerEditorScreen(
         }
     val preview =
         if (showPreview) {
-            runCatching { ServerDrafts.buildConfig(draft) }.getOrElse { "Configuration incomplète : ${it.message}" }
+            if (!formSupported) {
+                rawConfig
+            } else {
+                runCatching { ServerDrafts.buildConfig(draft) }.getOrElse { "Configuration incomplète : ${it.message}" }
+            }
         } else {
             ""
         }
@@ -198,21 +208,31 @@ fun A2MServerEditorScreen(
             return@Column
         }
 
-        if (!isEditable && !isRemote) {
+        if (!formSupported && !isRemote) {
             A2MEditorCard(title = "Configuration conservée") {
                 Text(
-                    text = "Ce protocole n'est pas encore éditable dans le formulaire. La configuration originale est protégée et ne sera pas remplacée.",
+                    text = "Tous les champs originaux restent présents. Modifie le JSON complet puis enregistre : la validation du moteur sera exécutée avant la sauvegarde.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = A2MColors.Muted,
                 )
                 Text(
-                    text = "Utilise l'import/export JSON ou le fichier .a2m protégé pour la modifier sans perte de champs.",
+                    text = "Les secrets ne sont pas écrits dans les journaux.",
                     style = MaterialTheme.typography.bodySmall,
                     color = A2MColors.Text,
+                )
+                OutlinedTextField(
+                    value = rawConfig,
+                    onValueChange = { rawConfig = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Configuration JSON complète") },
+                    minLines = 12,
+                    maxLines = 24,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 )
             }
         }
 
+        if (formSupported || profileId == null) {
         // ── Protocole ──
         A2MEditorCard(title = "Protocole") {
             A2MChipRow(
@@ -438,17 +458,25 @@ fun A2MServerEditorScreen(
             }
         }
 
+        }
+
         // ── Actions ──
         OutlinedButton(
             onClick = {
                 if (saving || isRemote || !isEditable) return@OutlinedButton
-                val config =
+                val config = if (formSupported) {
                     try {
                         ServerDrafts.buildConfig(draft)
                     } catch (e: Exception) {
                         message = e.message ?: "Configuration incomplète."
                         return@OutlinedButton
                     }
+                } else {
+                    rawConfig.trim().takeIf { it.isNotBlank() } ?: run {
+                        message = "Configuration JSON vide."
+                        return@OutlinedButton
+                    }
+                }
                 scope.launch {
                     saving = true
                     message = null
