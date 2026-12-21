@@ -76,6 +76,7 @@ object A2MExportFile {
             val encoding: String,
             val version: Int = VERSION_V1,
             val expiresAt: Instant? = null,
+            val warning: String? = null,
         ) : Decoded()
 
         data class Error(
@@ -194,7 +195,12 @@ object A2MExportFile {
                 ErrorReason.INTEGRITY_FAILED,
             )
         }
-        return Decoded.Success(canonical.entries, encoding, VERSION_V1)
+        return Decoded.Success(
+            entries = canonical.entries,
+            encoding = encoding,
+            version = VERSION_V1,
+            warning = "Ce fichier .a2m v1 n'est pas chiffré. Utilisez un export protégé pour partager des secrets.",
+        )
     }
 
     private fun decodeV2(root: JsonObject, accessCode: String?, now: Instant): Decoded {

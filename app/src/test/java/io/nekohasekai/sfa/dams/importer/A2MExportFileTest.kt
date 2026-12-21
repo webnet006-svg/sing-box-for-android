@@ -34,6 +34,7 @@ class A2MExportFileTest {
         assertEquals(listOf("Serveur A", "Serveur B"), result.entries.map { it.name })
         assertEquals(entries.map { it.config }, result.entries.map { it.config })
         assertEquals("json", result.encoding)
+        assertTrue(result.warning.orEmpty().contains("n'est pas chiffré"))
     }
 
     @Test

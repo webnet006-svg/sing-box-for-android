@@ -287,10 +287,15 @@ class ProfileImportHandler(private val context: Context) {
             return ImportResult.Error("Fichier .a2m : ${decoded.message}", decoded.reason)
         }
         val entries = (decoded as A2MExportFile.Decoded.Success).entries
+        val warning = decoded.warning
         return when (val outcome = ClipboardImporter(context).importA2MEntries(entries)) {
             is ClipboardImporter.Outcome.Success -> {
                 val imported = outcome.result
-                ImportResult.Success(imported.profiles, importSummary(imported))
+                val summary = buildString {
+                    append(importSummary(imported))
+                    if (!warning.isNullOrBlank()) append(". ").append(warning)
+                }
+                ImportResult.Success(imported.profiles, summary)
             }
             is ClipboardImporter.Outcome.Error -> ImportResult.Error(outcome.message)
         }
