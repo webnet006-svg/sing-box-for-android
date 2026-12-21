@@ -340,7 +340,7 @@ object ServerDrafts {
                 when {
                     realityEnabled -> "reality"
                     tlsEnabled -> "tls"
-                    Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC -> "tls"
+                    protocol in setOf(Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC) -> "tls"
                     else -> "none"
                 },
             sni = tls?.string("server_name").orEmpty(),
