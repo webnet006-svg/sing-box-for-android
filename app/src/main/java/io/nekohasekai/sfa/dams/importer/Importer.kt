@@ -285,8 +285,12 @@ object Importer {
         val uri = parseShareUri(line)
         val uuid = uri.userInfo.trim()
         if (uuid.isBlank()) throw ImportFailure("missing UUID")
+        requireUuid(uuid)
         val query = uri.query
         val security = query["security"].orEmpty().lowercase().ifBlank { "none" }
+        if (security !in setOf("none", "tls", "xtls", "reality")) {
+            throw ImportFailure("unsupported VLESS security")
+        }
         val tlsEnabled = security == "tls" || security == "xtls" || security == "reality"
         val reality = if (security == "reality") {
             val publicKey = query.firstValue("pbk", "publicKey", "public_key")
@@ -354,7 +358,11 @@ object Importer {
         if (network == "tcp" && headerType == "http") {
             throw ImportFailure("TCP/HTTP transport is not supported")
         }
-        val tlsEnabled = root.string("tls").lowercase().let { it == "tls" || it == "1" || it == "true" }
+        val tlsValue = root.string("tls").lowercase()
+        if (tlsValue !in setOf("", "none", "tls", "1", "true")) {
+            throw ImportFailure("unsupported VMess TLS value")
+        }
+        val tlsEnabled = tlsValue == "tls" || tlsValue == "1" || tlsValue == "true"
         val transport = buildTransport(
             network = network,
             host = root.string("host"),
@@ -392,7 +400,7 @@ object Importer {
         if (password.isBlank()) throw ImportFailure("missing password")
         val query = uri.query
         val security = query["security"].orEmpty().lowercase().ifBlank { "tls" }
-        if (security == "none") throw ImportFailure("Trojan requires TLS")
+        if (security !in setOf("tls", "reality")) throw ImportFailure("Trojan requires TLS")
         val tlsEnabled = security != "none"
         val reality = if (security == "reality") {
             val publicKey = query.firstValue("pbk", "publicKey", "public_key")

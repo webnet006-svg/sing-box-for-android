@@ -60,6 +60,30 @@ class ImporterTest {
     }
 
     @Test
+    fun preservesVmessGrpcServiceName() {
+        val payload = """
+            {"v":"2","ps":"VM gRPC","add":"vm.example.com","port":"443","id":"550e8400-e29b-41d4-a716-446655440000",
+            "aid":"0","scy":"auto","net":"grpc","type":"none","serviceName":"edge-service","tls":"tls"}
+        """.trimIndent()
+        val profile = singleLink(Importer.parse("vmess://${b64(payload)}")).profile
+
+        assertEquals("grpc", profile.outbound.obj("transport").str("type"))
+        assertEquals("edge-service", profile.outbound.obj("transport").str("service_name"))
+    }
+
+    @Test
+    fun rejectsInvalidVlessUuid() {
+        val entry = Importer.parse("vless://not-a-uuid@example.com:443?security=tls").single()
+        assertTrue(entry is Importer.Entry.Invalid)
+    }
+
+    @Test
+    fun rejectsTrojanWithoutTls() {
+        val entry = Importer.parse("trojan://pass@example.com:443?security=none").single()
+        assertTrue(entry is Importer.Entry.Invalid)
+    }
+
+    @Test
     fun parsesShadowsocksWithObfsPlugin() {
         val credentials = b64url("aes-256-gcm:secret")
         val link =
