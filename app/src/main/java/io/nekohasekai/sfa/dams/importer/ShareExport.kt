@@ -103,6 +103,15 @@ object ShareExport {
             Importer.Protocol.VMESS -> vmessUri(draft, name)
             Importer.Protocol.TROJAN -> trojanUri(draft, name)
             Importer.Protocol.SSH -> sshUri(draft, name)
+            Importer.Protocol.SHADOWSOCKS ->
+                shadowsocksUri(requireNotNull(firstOutbound(ServerDrafts.buildConfig(draft))), name)
+                    ?: error("Configuration Shadowsocks incomplète")
+            Importer.Protocol.HYSTERIA2 ->
+                hysteria2Uri(requireNotNull(firstOutbound(ServerDrafts.buildConfig(draft))), name)
+                    ?: error("Configuration Hysteria2 incomplète")
+            Importer.Protocol.TUIC ->
+                tuicUri(requireNotNull(firstOutbound(ServerDrafts.buildConfig(draft))), name)
+                    ?: error("Configuration TUIC incomplète")
             else -> vlessUri(draft, name)
         }
 

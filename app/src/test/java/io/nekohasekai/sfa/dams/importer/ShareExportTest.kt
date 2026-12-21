@@ -102,6 +102,32 @@ class ShareExportTest {
     }
 
     @Test
+    fun exportsHysteria2AndTuicFromEditor() {
+        val hysteria =
+            ServerDrafts.buildConfig(
+                ServerDraft(
+                    protocol = Importer.Protocol.HYSTERIA2,
+                    host = "hy.example.com",
+                    identity = "secret",
+                    security = "tls",
+                ),
+            )
+        assertTrue(ShareExport.export(hysteria, "HY2")!!.shareUri.startsWith("hysteria2://"))
+
+        val tuic =
+            ServerDrafts.buildConfig(
+                ServerDraft(
+                    protocol = Importer.Protocol.TUIC,
+                    host = "tu.example.com",
+                    identity = "11111111-2222-3333-4444-555555555555",
+                    tuicPassword = "secret",
+                    security = "tls",
+                ),
+            )
+        assertTrue(ShareExport.export(tuic, "TUIC")!!.shareUri.startsWith("tuic://"))
+    }
+
+    @Test
     fun codedLinkCarriesFullConfig() {
         val config = ServerDrafts.buildConfig(vlessDraft)
         val coded = ShareExport.codedLink(config)

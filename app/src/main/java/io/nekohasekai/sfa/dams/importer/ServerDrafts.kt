@@ -42,12 +42,23 @@ data class ServerDraft(
     val sshPrivateKey: String = "",
     val sshPrivateKeyPassphrase: String = "",
     val sshHostKey: String = "",
+    val shadowsocksMethod: String = "aes-256-gcm",
+    val shadowsocksPlugin: String = "",
+    val shadowsocksPluginOptions: String = "",
+    val hysteriaObfs: String = "",
+    val hysteriaObfsPassword: String = "",
+    val tuicPassword: String = "",
+    val tuicCongestionControl: String = "bbr",
+    val tuicRelayMode: String = "native",
 ) {
     val identityLabel: String
         get() =
             when (protocol) {
                 Importer.Protocol.TROJAN -> "Mot de passe"
                 Importer.Protocol.SSH -> "Mot de passe (facultatif si clé)"
+                Importer.Protocol.HYSTERIA2 -> "Mot de passe"
+                Importer.Protocol.SHADOWSOCKS -> "Mot de passe"
+                Importer.Protocol.TUIC -> "UUID TUIC"
                 else -> "UUID"
             }
 }
@@ -128,13 +139,17 @@ object ServerDrafts {
         val identity = draft.identity.trim()
         if (identity.isBlank() && draft.protocol != Importer.Protocol.SSH) {
             throw IllegalArgumentException(
-                if (draft.protocol == Importer.Protocol.TROJAN) "Mot de passe requis." else "UUID requis.",
+                if (draft.protocol in setOf(Importer.Protocol.TROJAN, Importer.Protocol.HYSTERIA2, Importer.Protocol.SHADOWSOCKS)) {
+                    "Mot de passe requis."
+                } else {
+                    "UUID requis."
+                },
             )
         }
-        if (draft.protocol == Importer.Protocol.VLESS || draft.protocol == Importer.Protocol.VMESS) {
+        if (draft.protocol == Importer.Protocol.VLESS || draft.protocol == Importer.Protocol.VMESS || draft.protocol == Importer.Protocol.TUIC) {
             val validUuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(identity) &&
                 runCatching { UUID.fromString(identity) }.isSuccess
-            if (!validUuid) throw IllegalArgumentException("UUID invalide.")
+            if (!validUuid) throw IllegalArgumentException(if (draft.protocol == Importer.Protocol.TUIC) "UUID TUIC invalide." else "UUID invalide.")
         }
         if (draft.protocol == Importer.Protocol.SSH) {
             if (draft.sshUser.trim().isBlank()) throw IllegalArgumentException("Utilisateur SSH requis.")
@@ -144,12 +159,18 @@ object ServerDrafts {
             if (draft.sshHostKey.trim().isBlank()) throw IllegalArgumentException("Empreinte/clé d'hôte SSH requise.")
         }
         val transport = draft.transport.trim().lowercase().ifBlank { "tcp" }
-        if (transport !in SUPPORTED_TRANSPORTS) {
+        if (draft.protocol in setOf(Importer.Protocol.VLESS, Importer.Protocol.VMESS, Importer.Protocol.TROJAN) && transport !in SUPPORTED_TRANSPORTS) {
             throw IllegalArgumentException("Transport inconnu : ${draft.transport}.")
         }
         val security = draft.security.trim().lowercase().ifBlank { "none" }
         if (draft.protocol == Importer.Protocol.TROJAN && security == "none") {
             throw IllegalArgumentException("Trojan nécessite TLS.")
+        }
+        if (draft.protocol in setOf(Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC) && security != "tls") {
+            throw IllegalArgumentException("${draft.protocol.label} nécessite TLS.")
+        }
+        if (draft.protocol == Importer.Protocol.SHADOWSOCKS && security != "none") {
+            throw IllegalArgumentException("Shadowsocks n'utilise pas ce bloc TLS.")
         }
         if (security !in setOf("none", "tls", "reality")) {
             throw IllegalArgumentException("Sécurité inconnue : ${draft.security}.")
@@ -200,9 +221,40 @@ object ServerDrafts {
                             if (draft.sshPrivateKeyPassphrase.trim().isNotBlank()) put("private_key_passphrase", draft.sshPrivateKeyPassphrase.trim())
                             put("host_key", kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive(draft.sshHostKey.trim())) })
                         }
+                        Importer.Protocol.SHADOWSOCKS -> {
+                            val method = draft.shadowsocksMethod.trim().lowercase()
+                            if (method.isBlank()) throw IllegalArgumentException("Méthode Shadowsocks requise.")
+                            put("method", method)
+                            put("password", identity)
+                            if (draft.shadowsocksPlugin.trim().isNotBlank()) {
+                                put("plugin", draft.shadowsocksPlugin.trim())
+                                if (draft.shadowsocksPluginOptions.trim().isNotBlank()) {
+                                    put("plugin_opts", draft.shadowsocksPluginOptions.trim())
+                                }
+                            }
+                        }
+                        Importer.Protocol.HYSTERIA2 -> {
+                            put("password", identity)
+                            val obfs = draft.hysteriaObfs.trim().lowercase()
+                            if (obfs.isNotBlank()) {
+                                if (obfs !in setOf("salamander", "gecko")) throw IllegalArgumentException("Obfuscation Hysteria2 non supportée.")
+                                if (draft.hysteriaObfsPassword.isBlank()) throw IllegalArgumentException("Mot de passe d'obfuscation Hysteria2 requis.")
+                                put("obfs", kotlinx.serialization.json.buildJsonObject {
+                                    put("type", obfs)
+                                    put("password", draft.hysteriaObfsPassword.trim())
+                                })
+                            }
+                        }
+                        Importer.Protocol.TUIC -> {
+                            if (draft.tuicPassword.trim().isBlank()) throw IllegalArgumentException("Mot de passe TUIC requis.")
+                            put("uuid", identity)
+                            put("password", draft.tuicPassword.trim())
+                            if (draft.tuicCongestionControl.trim().isNotBlank()) put("congestion_control", draft.tuicCongestionControl.trim().lowercase())
+                            if (draft.tuicRelayMode.trim().isNotBlank()) put("udp_relay_mode", draft.tuicRelayMode.trim().lowercase())
+                        }
                         else -> throw IllegalArgumentException("Protocole non pris en charge par l'éditeur.")
                     }
-                    if (draft.protocol != Importer.Protocol.SSH) Importer.buildTls(
+                    if (draft.protocol != Importer.Protocol.SSH && draft.protocol != Importer.Protocol.SHADOWSOCKS) Importer.buildTls(
                         enabled = tlsEnabled,
                         serverName = sni,
                         insecure = draft.allowInsecure,
@@ -210,7 +262,7 @@ object ServerDrafts {
                         fingerprint = draft.fingerprint.trim(),
                         reality = reality,
                     )?.let { put("tls", it) }
-                    if (draft.protocol != Importer.Protocol.SSH) Importer.buildTransport(
+                    if (draft.protocol in setOf(Importer.Protocol.VLESS, Importer.Protocol.VMESS, Importer.Protocol.TROJAN)) Importer.buildTransport(
                         network = transport,
                         host = draft.hostHeader.trim(),
                         path = draft.path.trim(),
@@ -249,7 +301,7 @@ object ServerDrafts {
                 ?.filterIsInstance<JsonObject>()
                 ?.firstOrNull { candidate ->
                     val type = candidate.string("type").lowercase()
-                    type in setOf("vless", "vmess", "trojan", "ssh") &&
+                    type in setOf("vless", "vmess", "trojan", "ssh", "shadowsocks", "hysteria2", "tuic") &&
                         candidate.string("server").isNotBlank()
                 } ?: return null
 
@@ -258,6 +310,9 @@ object ServerDrafts {
                 "vless" -> Importer.Protocol.VLESS
                 "vmess" -> Importer.Protocol.VMESS
                 "ssh" -> Importer.Protocol.SSH
+                "shadowsocks" -> Importer.Protocol.SHADOWSOCKS
+                "hysteria2" -> Importer.Protocol.HYSTERIA2
+                "tuic" -> Importer.Protocol.TUIC
                 else -> Importer.Protocol.TROJAN
             }
         val tls = outbound["tls"] as? JsonObject
@@ -276,7 +331,8 @@ object ServerDrafts {
             port = outbound.int("server_port"),
             identity =
                 when (protocol) {
-                    Importer.Protocol.TROJAN -> outbound.string("password")
+                    Importer.Protocol.TROJAN, Importer.Protocol.HYSTERIA2, Importer.Protocol.SHADOWSOCKS -> outbound.string("password")
+                    Importer.Protocol.TUIC -> outbound.string("uuid")
                     Importer.Protocol.SSH -> outbound.string("password")
                     else -> outbound.string("uuid")
                 },
@@ -284,6 +340,7 @@ object ServerDrafts {
                 when {
                     realityEnabled -> "reality"
                     tlsEnabled -> "tls"
+                    Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC -> "tls"
                     else -> "none"
                 },
             sni = tls?.string("server_name").orEmpty(),
@@ -314,6 +371,14 @@ object ServerDrafts {
             sshPrivateKey = outbound.string("private_key"),
             sshPrivateKeyPassphrase = outbound.string("private_key_passphrase"),
             sshHostKey = (outbound["host_key"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
+            shadowsocksMethod = outbound.string("method").ifBlank { "aes-256-gcm" },
+            shadowsocksPlugin = outbound.string("plugin"),
+            shadowsocksPluginOptions = outbound.string("plugin_opts"),
+            hysteriaObfs = (outbound["obfs"] as? JsonObject)?.string("type").orEmpty(),
+            hysteriaObfsPassword = (outbound["obfs"] as? JsonObject)?.string("password").orEmpty(),
+            tuicPassword = outbound.string("password").takeIf { protocol == Importer.Protocol.TUIC }.orEmpty(),
+            tuicCongestionControl = outbound.string("congestion_control").ifBlank { "bbr" },
+            tuicRelayMode = outbound.string("udp_relay_mode").ifBlank { "native" },
         )
     }
 

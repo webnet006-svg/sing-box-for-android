@@ -142,6 +142,8 @@ fun A2MServerEditorScreen(
     val securityOptions =
         when (draft.protocol) {
             Importer.Protocol.VLESS -> listOf("none", "tls", "reality")
+            Importer.Protocol.SHADOWSOCKS, Importer.Protocol.SSH -> listOf("none")
+            Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC -> listOf("tls")
             else -> listOf("none", "tls")
         }
     val preview =
@@ -242,6 +244,9 @@ fun A2MServerEditorScreen(
                         Importer.Protocol.VMESS.key to "VMess",
                         Importer.Protocol.TROJAN.key to "Trojan",
                         Importer.Protocol.SSH.key to "SSH",
+                        Importer.Protocol.SHADOWSOCKS.key to "Shadowsocks",
+                        Importer.Protocol.HYSTERIA2.key to "Hysteria2",
+                        Importer.Protocol.TUIC.key to "TUIC",
                     ),
                 selected = draft.protocol.key,
                 onSelect = { key ->
@@ -250,11 +255,15 @@ fun A2MServerEditorScreen(
                             Importer.Protocol.VMESS.key -> Importer.Protocol.VMESS
                             Importer.Protocol.TROJAN.key -> Importer.Protocol.TROJAN
                             Importer.Protocol.SSH.key -> Importer.Protocol.SSH
+                            Importer.Protocol.SHADOWSOCKS.key -> Importer.Protocol.SHADOWSOCKS
+                            Importer.Protocol.HYSTERIA2.key -> Importer.Protocol.HYSTERIA2
+                            Importer.Protocol.TUIC.key -> Importer.Protocol.TUIC
                             else -> Importer.Protocol.VLESS
                         }
                     val security =
                         when {
-                            protocol == Importer.Protocol.TROJAN && draft.security == "none" -> "tls"
+                            protocol in setOf(Importer.Protocol.TROJAN, Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC) -> "tls"
+                            protocol in setOf(Importer.Protocol.SHADOWSOCKS, Importer.Protocol.SSH) -> "none"
                             else -> draft.security
                         }
                     applyDraft(draft.copy(protocol = protocol, security = security))
@@ -299,7 +308,7 @@ fun A2MServerEditorScreen(
                     },
                 secret = true,
             )
-            if (draft.protocol == Importer.Protocol.SSH) {
+                    if (draft.protocol == Importer.Protocol.SSH) {
                 A2MText(
                     label = "Utilisateur SSH",
                     value = draft.sshUser,
@@ -324,12 +333,68 @@ fun A2MServerEditorScreen(
                     value = draft.sshPrivateKeyPassphrase,
                     onValueChange = { draft = draft.copy(sshPrivateKeyPassphrase = it) },
                     secret = true,
+                        )
+                    }
+            if (draft.protocol == Importer.Protocol.SHADOWSOCKS) {
+                A2MText(
+                    label = "Méthode de chiffrement",
+                    value = draft.shadowsocksMethod,
+                    onValueChange = { draft = draft.copy(shadowsocksMethod = it) },
+                    placeholder = "aes-256-gcm",
+                )
+                A2MText(
+                    label = "Plugin (facultatif)",
+                    value = draft.shadowsocksPlugin,
+                    onValueChange = { draft = draft.copy(shadowsocksPlugin = it) },
+                    placeholder = "obfs-local ou v2ray-plugin",
+                )
+                A2MText(
+                    label = "Options du plugin (facultatif)",
+                    value = draft.shadowsocksPluginOptions,
+                    onValueChange = { draft = draft.copy(shadowsocksPluginOptions = it) },
+                    placeholder = "obfs=http;obfs-host=example.com",
+                )
+            }
+            if (draft.protocol == Importer.Protocol.HYSTERIA2) {
+                A2MText(
+                    label = "Obfuscation (facultatif)",
+                    value = draft.hysteriaObfs,
+                    onValueChange = { draft = draft.copy(hysteriaObfs = it) },
+                    placeholder = "salamander ou gecko",
+                )
+                if (draft.hysteriaObfs.isNotBlank()) {
+                    A2MText(
+                        label = "Mot de passe d'obfuscation",
+                        value = draft.hysteriaObfsPassword,
+                        onValueChange = { draft = draft.copy(hysteriaObfsPassword = it) },
+                        secret = true,
+                    )
+                }
+            }
+            if (draft.protocol == Importer.Protocol.TUIC) {
+                A2MText(
+                    label = "Mot de passe TUIC",
+                    value = draft.tuicPassword,
+                    onValueChange = { draft = draft.copy(tuicPassword = it) },
+                    secret = true,
+                )
+                A2MText(
+                    label = "Contrôle de congestion",
+                    value = draft.tuicCongestionControl,
+                    onValueChange = { draft = draft.copy(tuicCongestionControl = it) },
+                    placeholder = "bbr",
+                )
+                A2MText(
+                    label = "Relais UDP",
+                    value = draft.tuicRelayMode,
+                    onValueChange = { draft = draft.copy(tuicRelayMode = it) },
+                    placeholder = "native ou quic",
                 )
             }
         }
 
         // ── Sécurité ──
-        if (draft.protocol != Importer.Protocol.SSH) A2MEditorCard(title = "Sécurité") {
+        if (draft.protocol in setOf(Importer.Protocol.VLESS, Importer.Protocol.VMESS, Importer.Protocol.TROJAN)) A2MEditorCard(title = "Sécurité") {
             A2MChipRow(
                 options = securityOptions.map { it to it.uppercase() },
                 selected = draft.security,
@@ -401,9 +466,18 @@ fun A2MServerEditorScreen(
                 )
             }
         }
+        if (draft.protocol in setOf(Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC)) {
+            A2MEditorCard(title = "Sécurité et transport") {
+                Text(
+                    text = "TLS et QUIC sont obligatoires pour ce protocole. Les paramètres sont générés automatiquement.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = A2MColors.Muted,
+                )
+            }
+        }
 
         // ── Transport ──
-        A2MEditorCard(title = "Transport") {
+        if (draft.protocol in setOf(Importer.Protocol.VLESS, Importer.Protocol.VMESS, Importer.Protocol.TROJAN)) A2MEditorCard(title = "Transport") {
             A2MChipRow(
                 options =
                     listOf(

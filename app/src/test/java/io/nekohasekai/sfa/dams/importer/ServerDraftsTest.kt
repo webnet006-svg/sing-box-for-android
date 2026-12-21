@@ -142,6 +142,37 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun buildsHysteria2AndTuicWithRequiredTls() {
+        val hysteria =
+            ServerDrafts.build(
+                ServerDraft(
+                    protocol = Importer.Protocol.HYSTERIA2,
+                    host = "hy.example.com",
+                    identity = "secret",
+                    security = "tls",
+                    sni = "hy.example.com",
+                    hysteriaObfs = "salamander",
+                    hysteriaObfsPassword = "obfs-secret",
+                ),
+            )
+        assertEquals("hysteria2", hysteria.outbound["type"]!!.jsonPrimitive.content)
+        assertTrue(hysteria.outbound["tls"]!!.jsonObject["enabled"]!!.jsonPrimitive.boolean)
+
+        val tuic =
+            ServerDrafts.build(
+                ServerDraft(
+                    protocol = Importer.Protocol.TUIC,
+                    host = "tuic.example.com",
+                    identity = "11111111-2222-3333-4444-555555555555",
+                    tuicPassword = "secret",
+                    security = "tls",
+                ),
+            )
+        assertEquals("tuic", tuic.outbound["type"]!!.jsonPrimitive.content)
+        assertEquals("secret", tuic.outbound["password"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun roundTripsThroughConfig() {
         val draft =
             ServerDraft(
