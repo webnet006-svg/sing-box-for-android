@@ -141,7 +141,10 @@ android {
     splits {
         abi {
             isEnable = true
-            isUniversalApk = false
+            // The fast CI profile publishes both the true universal APK and
+            // the arm64-v8a split. Other ABI code remains in the merged AAR
+            // and can be built when a full artifact matrix is requested.
+            isUniversalApk = true
             reset()
             include("arm64-v8a")
         }
