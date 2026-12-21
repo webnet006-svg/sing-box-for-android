@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sfa.bg.UpdateProfileWork
@@ -164,6 +165,8 @@ fun A2MServersScreen(
     var a2mExportCoded by remember { mutableStateOf(false) }
     var linkText by remember { mutableStateOf("") }
     var importMessage by remember { mutableStateOf<String?>(null) }
+    var protectedImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var protectedImportCode by remember { mutableStateOf("") }
     var subscriptionUrl by remember { mutableStateOf<String?>(null) }
     var isImporting by remember { mutableStateOf(false) }
 
@@ -418,7 +421,12 @@ fun A2MServersScreen(
                                     "${result.profiles.size} serveurs importés"
                                 }
                         is ProfileImportHandler.ImportResult.Error ->
-                            importMessage = "Import impossible : ${result.message}"
+                            if (result.reason == A2MExportFile.ErrorReason.ACCESS_CODE_REQUIRED) {
+                                protectedImportUri = uri
+                                protectedImportCode = ""
+                            } else {
+                                importMessage = "Import impossible : ${result.message}"
+                            }
                     }
                     isImporting = false
                 }
@@ -1138,6 +1146,54 @@ fun A2MServersScreen(
                 TextButton(onClick = { importMessage = null }) {
                     Text("OK", color = A2MColors.Accent, fontWeight = FontWeight.Bold)
                 }
+            },
+        )
+    }
+
+    protectedImportUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = {
+                protectedImportUri = null
+                protectedImportCode = ""
+            },
+            title = { Text("Fichier .a2m protégé", color = A2MColors.Text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Saisissez le code d'accès pour déchiffrer les profils.", color = A2MColors.Muted)
+                    OutlinedTextField(
+                        value = protectedImportCode,
+                        onValueChange = { protectedImportCode = it },
+                        label = { Text("Code d'accès") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    protectedImportUri = null
+                    protectedImportCode = ""
+                }) { Text("Annuler", color = A2MColors.Muted) }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = protectedImportCode.isNotBlank(),
+                    onClick = {
+                        val code = protectedImportCode
+                        protectedImportUri = null
+                        protectedImportCode = ""
+                        coroutineScope.launch {
+                            isImporting = true
+                            when (val result = importHandler.importFromUri(uri, code)) {
+                                is ProfileImportHandler.ImportResult.Success ->
+                                    importMessage = result.summary ?: "${result.profiles.size} serveurs importés"
+                                is ProfileImportHandler.ImportResult.Error ->
+                                    importMessage = "Import impossible : ${result.message}"
+                            }
+                            isImporting = false
+                        }
+                    },
+                ) { Text("Déchiffrer", color = A2MColors.Accent, fontWeight = FontWeight.Bold) }
             },
         )
     }

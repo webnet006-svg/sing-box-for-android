@@ -22,10 +22,14 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +54,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import io.nekohasekai.sfa.dams.importer.A2MExportFile
 import io.nekohasekai.sfa.dams.importer.ShareExport
+import java.time.Instant
 
 /**
  * Feuille d'export d'un serveur : lien de partage standard, liens
@@ -68,6 +74,12 @@ fun A2MExportSheet(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var qr by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var protectedDialog by remember { mutableStateOf(false) }
+    var datePickerVisible by remember { mutableStateOf(false) }
+    var accessCode by remember { mutableStateOf("") }
+    var accessCodeConfirmation by remember { mutableStateOf("") }
+    var expiryMillis by remember { mutableStateOf(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000) }
+    var pendingProtected by remember { mutableStateOf<Pair<String, Long>?>(null) }
 
     val exported = remember(config, profileName) { ShareExport.export(config, profileName) }
     var pendingFileCoded by remember { mutableStateOf<Boolean?>(null) }
@@ -84,18 +96,26 @@ fun A2MExportSheet(
             ActivityResultContracts.CreateDocument(A2MExportFile.MIME_TYPE),
         ) { uri ->
             val coded = pendingFileCoded
+            val protected = pendingProtected
             pendingFileCoded = null
+            pendingProtected = null
             if (uri != null && coded != null) {
                 val destination = uri
                 val outcome =
                     runCatching {
                         val entry = A2MExportFile.Entry(profileName, config)
-                        val text =
-                            if (coded) {
-                                A2MExportFile.encodeCoded(listOf(entry))
-                            } else {
-                                A2MExportFile.encodeSimple(listOf(entry))
-                            }
+                        val text = if (protected != null) {
+                            val (code, expiry) = protected
+                            A2MExportFile.encodeProtected(
+                                listOf(entry),
+                                code,
+                                Instant.ofEpochMilli(expiry),
+                            )
+                        } else if (coded) {
+                            A2MExportFile.encodeCoded(listOf(entry))
+                        } else {
+                            A2MExportFile.encodeSimple(listOf(entry))
+                        }
                         context.contentResolver.openOutputStream(destination)?.use {
                             it.write(text.toByteArray(Charsets.UTF_8))
                         } ?: error("Impossible d'ouvrir le fichier de destination.")
@@ -171,8 +191,15 @@ fun A2MExportSheet(
                 },
             )
             A2MFileExportRow(
-                title = "Fichier .a2m codé",
-                subtitle = "GZIP + base64url, avec empreinte SHA-256 (sans chiffrement)",
+                title = "Fichier .a2m protégé",
+                subtitle = "AES-256-GCM + Argon2id, code d'accès et expiration",
+                onClick = {
+                    protectedDialog = true
+                },
+            )
+            A2MFileExportRow(
+                title = "Fichier .a2m codé v1 (compatibilité)",
+                subtitle = "GZIP + base64url, sans chiffrement — ancien format",
                 onClick = {
                     pendingFileCoded = true
                     fileLauncher.launch("$safeFileName.a2m")
@@ -230,9 +257,8 @@ fun A2MExportSheet(
 
             Text(
                 text =
-                    "Le fichier .a2m codé est compressé (GZIP) puis encodé (base64url), " +
-                        "sans chiffrement. L'empreinte SHA-256 vérifie l'intégrité du fichier, " +
-                        "pas son origine.",
+                        "Le fichier .a2m protégé chiffre les profils et vérifie leur authenticité. " +
+                        "Les fichiers v1 restent disponibles uniquement pour la compatibilité.",
                 style = MaterialTheme.typography.bodySmall,
                 color = A2MColors.Faint,
             )
@@ -272,6 +298,68 @@ fun A2MExportSheet(
                 }
             },
         )
+    }
+
+    if (protectedDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                protectedDialog = false
+                accessCode = ""
+                accessCodeConfirmation = ""
+            },
+            title = { Text("Protéger le fichier .a2m") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = accessCode,
+                        onValueChange = { accessCode = it },
+                        label = { Text("Code d'accès") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = accessCodeConfirmation,
+                        onValueChange = { accessCodeConfirmation = it },
+                        label = { Text("Confirmer le code") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    TextButton(onClick = { datePickerVisible = true }) {
+                        Text("Expiration : ${java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(expiryMillis))}")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { protectedDialog = false }) { Text("Annuler") }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = accessCode.isNotBlank() && accessCode == accessCodeConfirmation && expiryMillis > System.currentTimeMillis(),
+                    onClick = {
+                        pendingProtected = accessCode to expiryMillis
+                        pendingFileCoded = false
+                        protectedDialog = false
+                        accessCode = ""
+                        accessCodeConfirmation = ""
+                        fileLauncher.launch("$safeFileName.a2m")
+                    },
+                ) { Text("Exporter") }
+            },
+        )
+    }
+
+    if (datePickerVisible) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = expiryMillis)
+        DatePickerDialog(
+            onDismissRequest = { datePickerVisible = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { expiryMillis = it }
+                    datePickerVisible = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { datePickerVisible = false }) { Text("Annuler") } },
+        ) { DatePicker(state = datePickerState) }
     }
 }
 

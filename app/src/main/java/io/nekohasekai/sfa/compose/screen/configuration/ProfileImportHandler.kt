@@ -30,7 +30,10 @@ class ProfileImportHandler(private val context: Context) {
             constructor(profile: Profile) : this(listOf(profile))
         }
 
-        data class Error(val message: String) : ImportResult()
+        data class Error(
+            val message: String,
+            val reason: A2MExportFile.ErrorReason? = null,
+        ) : ImportResult()
     }
 
     sealed class QRCodeParseResult {
@@ -53,7 +56,7 @@ class ProfileImportHandler(private val context: Context) {
         data class Error(val message: String) : UriParseResult()
     }
 
-    suspend fun importFromUri(uri: Uri): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun importFromUri(uri: Uri, accessCode: String? = null): ImportResult = withContext(Dispatchers.IO) {
         try {
             val data =
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -65,7 +68,7 @@ class ProfileImportHandler(private val context: Context) {
             val dataString = String(data, Charsets.UTF_8)
             // Un export .a2m (simple ou codé) contient un ou plusieurs serveurs.
             if (A2MExportFile.isA2M(dataString)) {
-                return@withContext importA2M(dataString)
+                return@withContext importA2M(dataString, accessCode)
             }
 
             // Try to detect if it's a JSON configuration file
@@ -90,7 +93,7 @@ class ProfileImportHandler(private val context: Context) {
         }
     }
 
-    suspend fun parseUri(uri: Uri): UriParseResult = withContext(Dispatchers.IO) {
+    suspend fun parseUri(uri: Uri, accessCode: String? = null): UriParseResult = withContext(Dispatchers.IO) {
         try {
             val data =
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -100,7 +103,7 @@ class ProfileImportHandler(private val context: Context) {
             val dataString = String(data, Charsets.UTF_8)
 
             if (A2MExportFile.isA2M(dataString)) {
-                return@withContext when (val decoded = A2MExportFile.decode(dataString)) {
+                return@withContext when (val decoded = A2MExportFile.decode(dataString, accessCode)) {
                     is A2MExportFile.Decoded.Success ->
                         UriParseResult.Success(name = filename)
                     is A2MExportFile.Decoded.Error ->
@@ -192,10 +195,10 @@ class ProfileImportHandler(private val context: Context) {
         }
     }
 
-    suspend fun importFromQRCode(data: String): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun importFromQRCode(data: String, accessCode: String? = null): ImportResult = withContext(Dispatchers.IO) {
         try {
             if (A2MExportFile.isA2M(data)) {
-                return@withContext importA2M(data)
+                return@withContext importA2M(data, accessCode)
             }
 
             // Liens a2mtun://server/… et a2mtun://config/… générés par A2M TUN.
@@ -278,12 +281,19 @@ class ProfileImportHandler(private val context: Context) {
      * l'empreinte SHA-256, puis le gestionnaire de presse-papiers existant
      * crée et valide chaque profil (aucune logique d'import dupliquée).
      */
-    private suspend fun importA2M(text: String): ImportResult {
-        val decoded = A2MExportFile.decode(text)
+    private suspend fun importA2M(text: String, accessCode: String?): ImportResult {
+        val decoded = A2MExportFile.decode(text, accessCode)
         if (decoded is A2MExportFile.Decoded.Error) {
-            return ImportResult.Error("Fichier .a2m : ${decoded.message}")
+            return ImportResult.Error("Fichier .a2m : ${decoded.message}", decoded.reason)
         }
-        return importText(text)
+        val entries = (decoded as A2MExportFile.Decoded.Success).entries
+        return when (val outcome = ClipboardImporter(context).importA2MEntries(entries)) {
+            is ClipboardImporter.Outcome.Success -> {
+                val imported = outcome.result
+                ImportResult.Success(imported.profiles, importSummary(imported))
+            }
+            is ClipboardImporter.Outcome.Error -> ImportResult.Error(outcome.message)
+        }
     }
 
     /** Importe un lien de partage ou une configuration via le chemin existant. */

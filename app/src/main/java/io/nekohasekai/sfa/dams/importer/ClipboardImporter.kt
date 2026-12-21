@@ -46,6 +46,27 @@ class ClipboardImporter(private val context: Context) {
         }
     }
 
+    suspend fun importA2MEntries(entries: List<A2MExportFile.Entry>): Outcome = withContext(Dispatchers.IO) {
+        try {
+            val result = importEntries(
+                entries.map { entry ->
+                    Importer.Entry.Config(
+                        name = entry.name,
+                        content = entry.config,
+                        dedupKey = Importer.dedupKeyOfConfig(entry.config),
+                    )
+                },
+            )
+            when {
+                result.profiles.isNotEmpty() || result.skipped > 0 -> Outcome.Success(result)
+                result.failures.isNotEmpty() -> Outcome.Error(result.failures.joinToString("\n"))
+                else -> Outcome.Error("Aucun contenu importable.")
+            }
+        } catch (e: Exception) {
+            Outcome.Error(e.message ?: "Import A2M impossible")
+        }
+    }
+
     /**
      * Downloads a subscription. When [asRemote] is true the URL is stored as an
      * auto-updating remote profile, otherwise its content is expanded into local profiles.
