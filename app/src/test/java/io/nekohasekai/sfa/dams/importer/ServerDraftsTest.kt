@@ -103,6 +103,27 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun buildsAndRestoresSshWithPinnedHostKey() {
+        val draft =
+            ServerDraft(
+                protocol = Importer.Protocol.SSH,
+                host = "ssh.exemple.com",
+                port = 22,
+                identity = "secret",
+                sshUser = "tunnel",
+                sshHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake",
+            )
+        val config = ServerDrafts.buildConfig(draft)
+        val outbound = outboundOf(config)
+        assertEquals("ssh", outbound["type"]!!.jsonPrimitive.content)
+        assertEquals("tunnel", outbound["user"]!!.jsonPrimitive.content)
+        assertNotNull(outbound["host_key"])
+        val restored = ServerDrafts.fromConfig(config)
+        assertEquals(Importer.Protocol.SSH, restored?.protocol)
+        assertEquals("tunnel", restored?.sshUser)
+    }
+
+    @Test
     fun roundTripsThroughConfig() {
         val draft =
             ServerDraft(

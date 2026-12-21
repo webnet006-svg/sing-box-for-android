@@ -38,9 +38,13 @@ data class ServerDraft(
     val hostHeader: String = "",
     val serviceName: String = "",
     val allowInsecure: Boolean = false,
+    val sshUser: String = "",
+    val sshPrivateKey: String = "",
+    val sshPrivateKeyPassphrase: String = "",
+    val sshHostKey: String = "",
 ) {
     val identityLabel: String
-        get() = if (protocol == Importer.Protocol.TROJAN) "Mot de passe" else "UUID"
+        get() = if (protocol == Importer.Protocol.TROJAN || protocol == Importer.Protocol.SSH) "Mot de passe" else "UUID"
 }
 
 object ServerDrafts {
@@ -127,6 +131,13 @@ object ServerDrafts {
                 runCatching { UUID.fromString(identity) }.isSuccess
             if (!validUuid) throw IllegalArgumentException("UUID invalide.")
         }
+        if (draft.protocol == Importer.Protocol.SSH) {
+            if (draft.sshUser.trim().isBlank()) throw IllegalArgumentException("Utilisateur SSH requis.")
+            if (identity.isBlank() && draft.sshPrivateKey.trim().isBlank()) {
+                throw IllegalArgumentException("Mot de passe ou clé privée SSH requis.")
+            }
+            if (draft.sshHostKey.trim().isBlank()) throw IllegalArgumentException("Empreinte/clé d'hôte SSH requise.")
+        }
         val transport = draft.transport.trim().lowercase().ifBlank { "tcp" }
         if (transport !in SUPPORTED_TRANSPORTS) {
             throw IllegalArgumentException("Transport inconnu : ${draft.transport}.")
@@ -177,9 +188,16 @@ object ServerDrafts {
                         Importer.Protocol.TROJAN -> {
                             put("password", identity)
                         }
+                        Importer.Protocol.SSH -> {
+                            put("user", draft.sshUser.trim())
+                            if (identity.isNotBlank()) put("password", identity)
+                            if (draft.sshPrivateKey.trim().isNotBlank()) put("private_key", draft.sshPrivateKey.trim())
+                            if (draft.sshPrivateKeyPassphrase.trim().isNotBlank()) put("private_key_passphrase", draft.sshPrivateKeyPassphrase.trim())
+                            put("host_key", kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive(draft.sshHostKey.trim())) })
+                        }
                         else -> throw IllegalArgumentException("Protocole non pris en charge par l'éditeur.")
                     }
-                    Importer.buildTls(
+                    if (draft.protocol != Importer.Protocol.SSH) Importer.buildTls(
                         enabled = tlsEnabled,
                         serverName = sni,
                         insecure = draft.allowInsecure,
@@ -187,7 +205,7 @@ object ServerDrafts {
                         fingerprint = draft.fingerprint.trim(),
                         reality = reality,
                     )?.let { put("tls", it) }
-                    Importer.buildTransport(
+                    if (draft.protocol != Importer.Protocol.SSH) Importer.buildTransport(
                         network = transport,
                         host = draft.hostHeader.trim(),
                         path = draft.path.trim(),
@@ -221,7 +239,7 @@ object ServerDrafts {
                 ?.filterIsInstance<JsonObject>()
                 ?.firstOrNull { candidate ->
                     val type = candidate.string("type").lowercase()
-                    type in setOf("vless", "vmess", "trojan") &&
+                    type in setOf("vless", "vmess", "trojan", "ssh") &&
                         candidate.string("server").isNotBlank()
                 } ?: return null
 
@@ -229,6 +247,7 @@ object ServerDrafts {
             when (outbound.string("type").lowercase()) {
                 "vless" -> Importer.Protocol.VLESS
                 "vmess" -> Importer.Protocol.VMESS
+                "ssh" -> Importer.Protocol.SSH
                 else -> Importer.Protocol.TROJAN
             }
         val tls = outbound["tls"] as? JsonObject
@@ -248,6 +267,7 @@ object ServerDrafts {
             identity =
                 when (protocol) {
                     Importer.Protocol.TROJAN -> outbound.string("password")
+                    Importer.Protocol.SSH -> outbound.string("password")
                     else -> outbound.string("uuid")
                 },
             security =
@@ -280,6 +300,10 @@ object ServerDrafts {
                 },
             serviceName = transport?.string("service_name").orEmpty(),
             allowInsecure = tls?.bool("insecure") == true,
+            sshUser = outbound.string("user"),
+            sshPrivateKey = outbound.string("private_key"),
+            sshPrivateKeyPassphrase = outbound.string("private_key_passphrase"),
+            sshHostKey = (outbound["host_key"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
         )
     }
 

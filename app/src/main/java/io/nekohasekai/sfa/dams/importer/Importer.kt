@@ -39,6 +39,7 @@ object Importer {
         VLESS("vless", "Vless"),
         VMESS("vmess", "VMess"),
         TROJAN("trojan", "Trojan"),
+        SSH("ssh", "SSH tunnel"),
         SHADOWSOCKS("shadowsocks", "SS"),
         HYSTERIA2("hysteria2", "Hysteria2"),
         TUIC("tuic", "TUIC"),
@@ -267,6 +268,7 @@ object Importer {
                 "vless" -> Entry.Link(parseVless(line))
                 "vmess" -> Entry.Link(parseVMess(line))
                 "trojan" -> Entry.Link(parseTrojan(line))
+                "ssh" -> Entry.Link(parseSsh(line))
                 "ss" -> Entry.Link(parseShadowsocks(line))
                 "hysteria2", "hy2" -> Entry.Link(parseHysteria2(line))
                 "tuic" -> Entry.Link(parseTUIC(line))
@@ -427,6 +429,32 @@ object Importer {
             port = port,
             outbound = outbound,
             identity = password,
+        )
+    }
+
+    private fun parseSsh(line: String): ParsedProfile {
+        val uri = parseShareUri(line)
+        val userInfo = uri.userInfo.trim()
+        val separator = userInfo.indexOf(':')
+        val user = if (separator >= 0) userInfo.substring(0, separator) else userInfo
+        val password = if (separator >= 0) userInfo.substring(separator + 1) else ""
+        if (user.isBlank()) throw ImportFailure("SSH user is required")
+        if (password.isBlank()) throw ImportFailure("SSH password is required; private-key import must use JSON or the editor")
+        val hostKey = uri.query.firstValue("host_key", "hostKey")
+        if (hostKey.isBlank()) throw ImportFailure("SSH host_key pinning is required")
+        val port = resolvePort(uri, 22)
+        val outbound = outbound(Protocol.SSH.key, uriHost(uri), port) {
+            put("user", user)
+            put("password", password)
+            put("host_key", buildJsonArray { add(JsonPrimitive(hostKey)) })
+        }
+        return finish(
+            protocol = Protocol.SSH,
+            displayName = uri.fragment,
+            host = uriHost(uri),
+            port = port,
+            outbound = outbound,
+            identity = "$user:$password",
         )
     }
 

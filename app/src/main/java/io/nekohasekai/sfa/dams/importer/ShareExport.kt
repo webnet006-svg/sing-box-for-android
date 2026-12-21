@@ -97,6 +97,7 @@ object ShareExport {
         when (draft.protocol) {
             Importer.Protocol.VMESS -> vmessUri(draft, name)
             Importer.Protocol.TROJAN -> trojanUri(draft, name)
+            Importer.Protocol.SSH -> sshUri(draft, name)
             else -> vlessUri(draft, name)
         }
 
@@ -212,6 +213,25 @@ object ShareExport {
                 if (draft.fingerprint.isNotBlank()) put("fp", draft.fingerprint)
             }.toString()
         return "vmess://" + Base64.Default.encode(payload.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun sshUri(draft: ServerDraft, name: String): String {
+        require(draft.identity.isNotBlank()) { "Une clé privée SSH ne peut pas être incluse dans un lien partageable." }
+        require(draft.sshHostKey.isNotBlank()) { "La clé d'hôte SSH est obligatoire." }
+        return buildString {
+            append("ssh://")
+            append(encode(draft.sshUser))
+            append(":")
+            append(encode(draft.identity))
+            append("@")
+            append(draft.host)
+            append(":")
+            append(draft.port)
+            append("?host_key=")
+            append(encode(draft.sshHostKey))
+            append("#")
+            append(encode(name))
+        }
     }
 
     /**

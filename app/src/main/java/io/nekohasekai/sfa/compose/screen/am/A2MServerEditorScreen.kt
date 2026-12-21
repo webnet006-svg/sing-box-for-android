@@ -203,6 +203,7 @@ fun A2MServerEditorScreen(
                         Importer.Protocol.VLESS.key to "VLESS",
                         Importer.Protocol.VMESS.key to "VMess",
                         Importer.Protocol.TROJAN.key to "Trojan",
+                        Importer.Protocol.SSH.key to "SSH",
                     ),
                 selected = draft.protocol.key,
                 onSelect = { key ->
@@ -210,6 +211,7 @@ fun A2MServerEditorScreen(
                         when (key) {
                             Importer.Protocol.VMESS.key -> Importer.Protocol.VMESS
                             Importer.Protocol.TROJAN.key -> Importer.Protocol.TROJAN
+                            Importer.Protocol.SSH.key -> Importer.Protocol.SSH
                             else -> Importer.Protocol.VLESS
                         }
                     val security =
@@ -259,10 +261,37 @@ fun A2MServerEditorScreen(
                     },
                 secret = true,
             )
+            if (draft.protocol == Importer.Protocol.SSH) {
+                A2MText(
+                    label = "Utilisateur SSH",
+                    value = draft.sshUser,
+                    onValueChange = { draft = draft.copy(sshUser = it) },
+                    placeholder = "tunnel",
+                )
+                A2MText(
+                    label = "Clé d'hôte SSH (clé publique) ",
+                    value = draft.sshHostKey,
+                    onValueChange = { draft = draft.copy(sshHostKey = it) },
+                    placeholder = "ssh-ed25519 AAAA...",
+                )
+                A2MText(
+                    label = "Clé privée SSH (facultatif)",
+                    value = draft.sshPrivateKey,
+                    onValueChange = { draft = draft.copy(sshPrivateKey = it) },
+                    placeholder = "-----BEGIN OPENSSH PRIVATE KEY-----",
+                    secret = true,
+                )
+                A2MText(
+                    label = "Passphrase de clé (facultatif)",
+                    value = draft.sshPrivateKeyPassphrase,
+                    onValueChange = { draft = draft.copy(sshPrivateKeyPassphrase = it) },
+                    secret = true,
+                )
+            }
         }
 
         // ── Sécurité ──
-        A2MEditorCard(title = "Sécurité") {
+        if (draft.protocol != Importer.Protocol.SSH) A2MEditorCard(title = "Sécurité") {
             A2MChipRow(
                 options = securityOptions.map { it to it.uppercase() },
                 selected = draft.security,
