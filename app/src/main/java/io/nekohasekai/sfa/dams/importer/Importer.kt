@@ -14,6 +14,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
+import java.util.UUID
 
 /**
  * Parses share links and full sing-box configurations into profiles.
@@ -342,7 +343,7 @@ object Importer {
         val port = root.int("port")
         if (port <= 0 || port > 65535) throw ImportFailure("invalid port")
         val uuid = root.string("id").trim()
-        if (uuid.isBlank()) throw ImportFailure("missing UUID")
+        requireUuid(uuid)
         val security = root.string("scy").ifBlank { "auto" }.lowercase()
         if (security !in VMESS_SECURITY) throw ImportFailure("unsupported VMess cipher")
 
@@ -356,7 +357,7 @@ object Importer {
             network = network,
             host = root.string("host"),
             path = root.string("path"),
-            serviceName = root.string("path").trimStart('/'),
+            serviceName = root.string("serviceName").ifBlank { root.string("service_name") },
             tls = tlsEnabled,
         )
         val sni = root.string("sni").ifBlank { root.string("host") }.ifBlank { server }
@@ -389,6 +390,7 @@ object Importer {
         if (password.isBlank()) throw ImportFailure("missing password")
         val query = uri.query
         val security = query["security"].orEmpty().lowercase().ifBlank { "tls" }
+        if (security == "none") throw ImportFailure("Trojan requires TLS")
         val tlsEnabled = security != "none"
         val reality = if (security == "reality") {
             val publicKey = query.firstValue("pbk", "publicKey", "public_key")
@@ -706,8 +708,8 @@ object Importer {
             }
             "grpc" -> buildJsonObject {
                 put("type", "grpc")
-                val name = serviceName.ifBlank { path.trimStart('/') }
-                if (name.isNotBlank()) put("service_name", name)
+                if (serviceName.isBlank()) throw ImportFailure("gRPC serviceName is required")
+                put("service_name", serviceName)
             }
             "httpupgrade" -> buildJsonObject {
                 put("type", "httpupgrade")
@@ -1008,10 +1010,14 @@ object Importer {
         "aes-128-cfb",
         "aes-128-gcm",
         "chacha20-poly1305",
-        "aes-128-ctr",
-        "aes-192-ctr",
-        "aes-256-ctr",
     )
+
+    private fun requireUuid(value: String) {
+        val canonical = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+        if (!canonical.matches(value) || runCatching { UUID.fromString(value) }.isFailure) {
+            throw ImportFailure("invalid UUID")
+        }
+    }
 
     private val TUIC_CONGESTION = setOf("cubic", "new_reno", "bbr")
 }

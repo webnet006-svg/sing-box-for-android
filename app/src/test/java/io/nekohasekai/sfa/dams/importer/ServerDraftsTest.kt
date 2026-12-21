@@ -82,7 +82,7 @@ class ServerDraftsTest {
                     protocol = Importer.Protocol.VMESS,
                     host = "v.exemple.com",
                     port = 443,
-                    identity = "uuid-vmess",
+                    identity = "550e8400-e29b-41d4-a716-446655440001",
                     security = "tls",
                     vmessSecurity = "aes-128-gcm",
                     alterId = 4,

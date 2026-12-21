@@ -45,7 +45,7 @@ class ImporterTest {
     @Test
     fun parsesVmessJson() {
         val payload = """
-            {"v":"2","ps":"VM Node","add":"vm.example.com","port":"8443","id":"uuid-1",
+            {"v":"2","ps":"VM Node","add":"vm.example.com","port":"8443","id":"550e8400-e29b-41d4-a716-446655440000",
             "aid":"0","scy":"auto","net":"ws","type":"none","host":"vm.example.com",
             "path":"/vm","tls":"tls","sni":"vm.example.com"}
         """.trimIndent()

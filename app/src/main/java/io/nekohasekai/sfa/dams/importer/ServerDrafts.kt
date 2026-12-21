@@ -9,6 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.util.UUID
 
 /**
  * Éditeur de serveur « en mode texte » : un brouillon de champs lisibles
@@ -51,7 +52,7 @@ object ServerDrafts {
     }
 
     private val VMESS_SECURITIES =
-        setOf("auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305")
+        setOf("auto", "none", "zero", "aes-128-cfb", "aes-128-gcm", "chacha20-poly1305")
 
     private val SUPPORTED_TRANSPORTS =
         setOf("tcp", "ws", "grpc", "httpupgrade", "http")
@@ -121,11 +122,19 @@ object ServerDrafts {
                 if (draft.protocol == Importer.Protocol.TROJAN) "Mot de passe requis." else "UUID requis.",
             )
         }
+        if (draft.protocol == Importer.Protocol.VLESS || draft.protocol == Importer.Protocol.VMESS) {
+            val validUuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(identity) &&
+                runCatching { UUID.fromString(identity) }.isSuccess
+            if (!validUuid) throw IllegalArgumentException("UUID invalide.")
+        }
         val transport = draft.transport.trim().lowercase().ifBlank { "tcp" }
         if (transport !in SUPPORTED_TRANSPORTS) {
             throw IllegalArgumentException("Transport inconnu : ${draft.transport}.")
         }
         val security = draft.security.trim().lowercase().ifBlank { "none" }
+        if (draft.protocol == Importer.Protocol.TROJAN && security == "none") {
+            throw IllegalArgumentException("Trojan nécessite TLS.")
+        }
         if (security !in setOf("none", "tls", "reality")) {
             throw IllegalArgumentException("Sécurité inconnue : ${draft.security}.")
         }
@@ -149,7 +158,7 @@ object ServerDrafts {
             }
         val vmessSecurity =
             draft.vmessSecurity.trim().lowercase().ifBlank { "auto" }.let {
-                if (it in VMESS_SECURITIES) it else "auto"
+                if (it in VMESS_SECURITIES) it else throw IllegalArgumentException("Chiffrement VMess non supporté : $it")
             }
 
         val outbound =
