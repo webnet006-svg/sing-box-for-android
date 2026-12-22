@@ -1061,6 +1061,7 @@ object Importer {
         "aes-128-gcm",
         "chacha20-poly1305",
     )
+    internal val vmessPacketEncodingOptions = listOf("packetaddr", "xudp")
 
     internal fun isSupportedVmessSecurity(value: String): Boolean = value in vmessSecurityOptions
 

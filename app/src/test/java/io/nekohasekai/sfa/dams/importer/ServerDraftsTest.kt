@@ -86,6 +86,9 @@ class ServerDraftsTest {
                     security = "tls",
                     vmessSecurity = "aes-128-gcm",
                     alterId = 4,
+                    vmessPacketEncoding = "xudp",
+                    vmessGlobalPadding = true,
+                    vmessAuthenticatedLength = true,
                     transport = "ws",
                     path = "/ray",
                     hostHeader = "v.exemple.com",
@@ -93,6 +96,9 @@ class ServerDraftsTest {
             )
         assertEquals("aes-128-gcm", vmess.outbound["security"]!!.jsonPrimitive.content)
         assertEquals(4, vmess.outbound["alter_id"]!!.jsonPrimitive.int)
+        assertEquals("xudp", vmess.outbound["packet_encoding"]!!.jsonPrimitive.content)
+        assertTrue(vmess.outbound["global_padding"]!!.jsonPrimitive.boolean)
+        assertTrue(vmess.outbound["authenticated_length"]!!.jsonPrimitive.boolean)
         val transport = vmess.outbound["transport"]!!.jsonObject
         assertEquals("ws", transport["type"]!!.jsonPrimitive.content)
         assertEquals("/ray", transport["path"]!!.jsonPrimitive.content)
@@ -306,6 +312,31 @@ class ServerDraftsTest {
         )
         Importer.vmessSecurityOptions.forEach { security ->
             assertTrue(Importer.isSupportedVmessSecurity(security))
+        }
+        assertEquals(listOf("packetaddr", "xudp"), Importer.vmessPacketEncodingOptions)
+    }
+
+    @Test
+    fun vmessAdvancedOptionsRoundTripThroughConfig() {
+        val original =
+            ServerDraft(
+                protocol = Importer.Protocol.VMESS,
+                host = "vmess.example.com",
+                port = 443,
+                identity = "550e8400-e29b-41d4-a716-446655440000",
+                security = "tls",
+                vmessPacketEncoding = "packetaddr",
+                vmessGlobalPadding = true,
+                vmessAuthenticatedLength = true,
+            )
+        val restored = ServerDrafts.fromConfig(ServerDrafts.buildConfig(original))
+
+        assertNotNull(restored)
+        assertEquals("packetaddr", restored!!.vmessPacketEncoding)
+        assertTrue(restored.vmessGlobalPadding)
+        assertTrue(restored.vmessAuthenticatedLength)
+        assertThrows(IllegalArgumentException::class.java) {
+            ServerDrafts.build(original.copy(vmessPacketEncoding = "unsupported"))
         }
     }
 

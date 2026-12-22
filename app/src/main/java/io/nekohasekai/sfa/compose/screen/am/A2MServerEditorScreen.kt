@@ -471,6 +471,28 @@ fun A2MServerEditorScreen(
                     placeholder = "0",
                     keyboardType = KeyboardType.Number,
                 )
+                Text(
+                    text = "Options avancées VMess",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = A2MColors.Text,
+                )
+                A2MChipRow(
+                    options = listOf("" to "Défaut") + Importer.vmessPacketEncodingOptions.map { it to it },
+                    selected = draft.vmessPacketEncoding,
+                    onSelect = { draft = draft.copy(vmessPacketEncoding = it) },
+                    scrollable = true,
+                )
+                A2MToggle(
+                    label = "Global padding",
+                    checked = draft.vmessGlobalPadding,
+                    onCheckedChange = { draft = draft.copy(vmessGlobalPadding = it) },
+                )
+                A2MToggle(
+                    label = "Longueur authentifiée",
+                    checked = draft.vmessAuthenticatedLength,
+                    onCheckedChange = { draft = draft.copy(vmessAuthenticatedLength = it) },
+                )
             }
         }
         if (draft.protocol in setOf(Importer.Protocol.HYSTERIA2, Importer.Protocol.TUIC)) {

@@ -36,6 +36,9 @@ data class ServerDraft(
     val flow: String = "",
     val vmessSecurity: String = "auto",
     val alterId: Int = 0,
+    val vmessPacketEncoding: String = "",
+    val vmessGlobalPadding: Boolean = false,
+    val vmessAuthenticatedLength: Boolean = false,
     val transport: String = "tcp",
     val path: String = "",
     val hostHeader: String = "",
@@ -74,6 +77,7 @@ object ServerDrafts {
     private val modeledOutboundKeys =
         setOf(
             "type", "tag", "server", "server_port", "uuid", "flow", "security", "alter_id",
+            "packet_encoding", "global_padding", "authenticated_length",
             "password", "user", "private_key", "private_key_passphrase", "host_key", "method",
             "plugin", "plugin_opts", "obfs", "congestion_control", "udp_relay_mode", "tls", "transport",
         )
@@ -234,6 +238,12 @@ object ServerDrafts {
         if (draft.protocol == Importer.Protocol.VMESS && draft.alterId < 0) {
             throw IllegalArgumentException("Alter ID VMess ne peut pas être négatif.")
         }
+        val vmessPacketEncoding = draft.vmessPacketEncoding.trim().lowercase()
+        if (draft.protocol == Importer.Protocol.VMESS &&
+            vmessPacketEncoding.isNotBlank() && vmessPacketEncoding !in Importer.vmessPacketEncodingOptions
+        ) {
+            throw IllegalArgumentException("Encodage des paquets VMess non supporté : ${draft.vmessPacketEncoding}.")
+        }
 
         val outbound =
             try {
@@ -247,6 +257,9 @@ object ServerDrafts {
                             put("uuid", identity)
                             put("security", vmessSecurity)
                             if (draft.alterId > 0) put("alter_id", draft.alterId)
+                            if (vmessPacketEncoding.isNotBlank()) put("packet_encoding", vmessPacketEncoding)
+                            if (draft.vmessGlobalPadding) put("global_padding", true)
+                            if (draft.vmessAuthenticatedLength) put("authenticated_length", true)
                         }
                         Importer.Protocol.TROJAN -> {
                             put("password", identity)
@@ -508,6 +521,9 @@ object ServerDrafts {
             flow = outbound.string("flow"),
             vmessSecurity = outbound.string("security").ifBlank { "auto" },
             alterId = outbound.int("alter_id"),
+            vmessPacketEncoding = outbound.string("packet_encoding"),
+            vmessGlobalPadding = outbound.bool("global_padding"),
+            vmessAuthenticatedLength = outbound.bool("authenticated_length"),
             transport = if (transportType == "raw") "tcp" else transportType,
             path = transport?.string("path").orEmpty(),
             hostHeader =
