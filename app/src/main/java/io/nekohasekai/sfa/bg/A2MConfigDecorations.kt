@@ -195,6 +195,7 @@ object A2MConfigDecorations {
     /** Ajoute (ou remplace) une règle en tête de route.rules. */
     private fun prependRule(route: MutableMap<String, JsonElement>, rule: JsonObject) {
         val rules = (route["rules"] as? JsonArray)?.toMutableList() ?: mutableListOf()
+        if (rule in rules) return
         rules.add(0, rule)
         route["rules"] = JsonArray(rules)
     }
@@ -606,6 +607,11 @@ object A2MConfigDecorations {
             val outbounds = outboundListOf(root)
             val route = routeMap(root)
             val finalTag = proxyTagOf(root, outbounds)
+            val previousDns = root["dns"] as? JsonObject
+            val previousServers = previousDns?.get("servers") as? JsonArray ?: JsonArray(emptyList())
+            val replacedServerTags = previousServers.mapNotNull { server ->
+                ((server as? JsonObject)?.get("tag") as? JsonPrimitive)?.content
+            }.toSet() - setOf("remote", "bootstrap")
 
             val remote = buildJsonObject {
                 put("type", override.type)
@@ -633,15 +639,43 @@ object A2MConfigDecorations {
                 // Jamais de detour ici : un detour vers un direct vide fait
                 // échouer sing-box 1.12+ au démarrage du transport DNS.
             }
-            root["dns"] = buildJsonObject {
-                put("servers", buildJsonArray {
-                    add(remote)
-                    add(bootstrap)
-                })
-                put("final", "remote")
-                // Tunnel IPv4 : privilégier les réponses A pour éviter les lenteurs AAAA.
-                put("strategy", "prefer_ipv4")
+            // Keep profile DNS rules and options. Replacing the whole object used
+            // to leave rules/outbounds referring to server tags that no longer
+            // existed, which made otherwise valid profiles fail checkConfig or
+            // fail DNS resolution at runtime.
+            val dns = previousDns?.toMutableMap() ?: mutableMapOf()
+            dns["servers"] = buildJsonArray {
+                add(remote)
+                add(bootstrap)
             }
+            dns["final"] = JsonPrimitive("remote")
+            // Tunnel IPv4 : privilégier les réponses A pour éviter les lenteurs AAAA.
+            dns["strategy"] = JsonPrimitive("prefer_ipv4")
+            dns["rules"]?.let { rules -> dns["rules"] = rebindDnsRuleServers(rules, replacedServerTags) }
+            root["dns"] = JsonObject(dns)
+
+            fun rebindResolver(value: JsonElement): JsonElement = when (value) {
+                is JsonObject -> JsonObject(value.mapValues { (key, child) ->
+                    if (key != "domain_resolver") {
+                        rebindResolver(child)
+                    } else if (child is JsonPrimitive && child.content in replacedServerTags) {
+                        JsonPrimitive("bootstrap")
+                    } else if (child is JsonObject) {
+                        JsonObject(child.mapValues { (resolverKey, resolverValue) ->
+                            if (resolverKey == "server" && resolverValue is JsonPrimitive && resolverValue.content in replacedServerTags) {
+                                JsonPrimitive("bootstrap")
+                            } else resolverValue
+                        })
+                    } else {
+                        child
+                    }
+                })
+                is JsonArray -> JsonArray(value.map(::rebindResolver))
+                else -> value
+            }
+            root["outbounds"]?.let { root["outbounds"] = rebindResolver(it) }
+            root["inbounds"]?.let { root["inbounds"] = rebindResolver(it) }
+            route["rules"]?.let { route["rules"] = rebindResolver(it) }
             // The proxy endpoint itself must be resolvable before the tunnel
             // exists. Without an explicit resolver, sing-box sends this lookup
             // through the newly selected remote DNS/proxy and gets a timeout
@@ -666,6 +700,20 @@ object A2MConfigDecorations {
             root["route"] = JsonObject(route)
             encode(root)
         }.getOrThrow()
+
+    /** Repoints legacy DNS-rule server references to the configured resolver. */
+    private fun rebindDnsRuleServers(element: JsonElement, replacedServerTags: Set<String>): JsonElement =
+        when (element) {
+            is JsonObject -> JsonObject(element.mapValues { (key, value) ->
+                if (key == "server" && value is JsonPrimitive && value.content in replacedServerTags) {
+                    JsonPrimitive("remote")
+                } else {
+                    rebindDnsRuleServers(value, replacedServerTags)
+                }
+            })
+            is JsonArray -> JsonArray(element.map { rebindDnsRuleServers(it, replacedServerTags) })
+            else -> element
+        }
 
     // ── Réglages moteur ──────────────────────────────────────────────────────
 
@@ -837,20 +885,42 @@ object A2MConfigDecorations {
             root["outbounds"] = JsonArray(outbounds)
 
             val route = routeMap(root)
+            val ruleSets = (route["rule_set"] as? JsonArray)?.toMutableList() ?: mutableListOf()
+            val existingRuleSet = ruleSets.firstOrNull { outboundTag(it) == ADS_RULE_SET_TAG } as? JsonObject
+            val existingUrl = (existingRuleSet?.get("url") as? JsonPrimitive)?.content
+            val ruleSetTag = if (existingRuleSet == null || existingUrl == ADS_RULE_SET_URL) {
+                ADS_RULE_SET_TAG
+            } else {
+                val existingA2mRuleSet = ruleSets.firstOrNull { item ->
+                    val objectValue = item as? JsonObject
+                    outboundTag(item)?.startsWith("a2m-$ADS_RULE_SET_TAG") == true &&
+                        (objectValue?.get("url") as? JsonPrimitive)?.content == ADS_RULE_SET_URL
+                }
+                if (existingA2mRuleSet != null) {
+                    requireNotNull(outboundTag(existingA2mRuleSet))
+                } else {
+                    var candidate = "a2m-$ADS_RULE_SET_TAG"
+                    var suffix = 2
+                    while (ruleSets.any { outboundTag(it) == candidate }) {
+                        candidate = "a2m-$ADS_RULE_SET_TAG-$suffix"
+                        suffix++
+                    }
+                    candidate
+                }
+            }
             prependRule(
                 route,
                 buildJsonObject {
-                    put("rule_set", buildJsonArray { add(JsonPrimitive(ADS_RULE_SET_TAG)) })
+                    put("rule_set", buildJsonArray { add(JsonPrimitive(ruleSetTag)) })
                     put("outbound", blockTag)
                 },
             )
 
-            val ruleSets = (route["rule_set"] as? JsonArray)?.toMutableList() ?: mutableListOf()
-            if (ruleSets.none { outboundTag(it) == ADS_RULE_SET_TAG }) {
+            if (ruleSets.none { outboundTag(it) == ruleSetTag }) {
                 ruleSets.add(
                     buildJsonObject {
                         put("type", "remote")
-                        put("tag", ADS_RULE_SET_TAG)
+                        put("tag", ruleSetTag)
                         put("format", "binary")
                         put("url", ADS_RULE_SET_URL)
                         put("download_detour", downloadDetour)

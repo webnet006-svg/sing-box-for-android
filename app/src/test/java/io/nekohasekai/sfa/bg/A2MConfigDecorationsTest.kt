@@ -62,7 +62,22 @@ class A2MConfigDecorationsTest {
         val config = """{"outbounds":[{"type":"vmess","tag":"proxy"}]}"""
         val once = A2MConfigDecorations.withAdBlock(config)
         val twice = A2MConfigDecorations.withAdBlock(once)
-        assertEquals(1, parse(twice)["route"]!!.jsonObject["rule_set"]!!.jsonArray.size)
+        val route = parse(twice)["route"]!!.jsonObject
+        assertEquals(1, route["rule_set"]!!.jsonArray.size)
+        assertEquals(1, route["rules"]!!.jsonArray.size)
+    }
+
+    @Test
+    fun adBlockDoesNotHijackExistingRuleSetWithConflictingTag() {
+        val config = """{"outbounds":[{"type":"vmess","tag":"proxy"}],"route":{"rule_set":[{"type":"remote","tag":"geosite-category-ads-all","url":"https://example.invalid/custom.srs"}],"rules":[]}}"""
+        val route = parse(A2MConfigDecorations.withAdBlock(config))["route"]!!.jsonObject
+        val ruleSetTag = route["rules"]!!.jsonArray.first().jsonObject["rule_set"]!!.jsonArray.first().jsonPrimitive.content
+        assertEquals("a2m-geosite-category-ads-all", ruleSetTag)
+        assertEquals(
+            "https://example.invalid/custom.srs",
+            route["rule_set"]!!.jsonArray.first().jsonObject["url"]!!.jsonPrimitive.content,
+        )
+        assertTrue(route["rule_set"]!!.jsonArray.any { it.jsonObject["tag"]!!.jsonPrimitive.content == ruleSetTag })
     }
 
     @Test
@@ -118,6 +133,21 @@ class A2MConfigDecorationsTest {
             "bootstrap",
             root["route"]!!.jsonObject["default_domain_resolver"]!!.jsonObject["server"]!!.jsonPrimitive.content,
         )
+    }
+
+    @Test
+    fun dnsOverridePreservesRulesAndRebindsReferencesToRemovedServers() {
+        val config = """{"outbounds":[{"type":"vmess","tag":"proxy","server":"vpn.example.com","domain_resolver":"old"}],"dns":{"servers":[{"type":"udp","tag":"old","server":"9.9.9.9"}],"rules":[{"domain_suffix":["internal.example"],"server":"old"}],"reverse_mapping":true},"route":{"rules":[]}}"""
+        val root = parse(
+            A2MConfigDecorations.withDnsOverride(
+                config,
+                A2MConfigDecorations.DnsOverride("https", "1.1.1.1", "9.9.9.9"),
+            ),
+        )
+        val dns = root["dns"]!!.jsonObject
+        assertEquals(true, dns["reverse_mapping"]!!.jsonPrimitive.boolean)
+        assertEquals("remote", dns["rules"]!!.jsonArray.first().jsonObject["server"]!!.jsonPrimitive.content)
+        assertEquals("bootstrap", root["outbounds"]!!.jsonArray.first().jsonObject["domain_resolver"]!!.jsonPrimitive.content)
     }
 
     @Test
