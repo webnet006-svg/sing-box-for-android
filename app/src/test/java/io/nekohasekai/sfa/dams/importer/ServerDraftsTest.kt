@@ -226,6 +226,44 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun validatesServerAddressesWithoutRejectingIpv6() {
+        val base = ServerDraft(protocol = Importer.Protocol.SSH, port = 22, sshUser = "tunnel", sshHostKey = "ssh-ed25519 key", identity = "secret")
+        assertEquals("2001:db8::1", ServerDrafts.build(base.copy(host = "[2001:db8::1]")).host)
+        assertEquals("proxy.example.com", ServerDrafts.build(base.copy(host = "proxy.example.com")).host)
+        assertThrows(IllegalArgumentException::class.java) { ServerDrafts.build(base.copy(host = "proxy.example.com/path")) }
+        assertThrows(IllegalArgumentException::class.java) { ServerDrafts.build(base.copy(host = "999.1.1.1")) }
+        assertThrows(IllegalArgumentException::class.java) { ServerDrafts.build(base.copy(host = "2001:::1")) }
+    }
+
+    @Test
+    fun rejectsNegativeVmessAlterId() {
+        val draft =
+            ServerDraft(
+                protocol = Importer.Protocol.VMESS,
+                host = "vm.example.com",
+                identity = "550e8400-e29b-41d4-a716-446655440000",
+                security = "tls",
+                alterId = -1,
+            )
+        assertThrows(IllegalArgumentException::class.java) { ServerDrafts.build(draft) }
+    }
+
+    @Test
+    fun rejectsSshPassphraseWithoutPrivateKey() {
+        val draft =
+            ServerDraft(
+                protocol = Importer.Protocol.SSH,
+                host = "ssh.example.com",
+                port = 22,
+                identity = "password",
+                sshUser = "tunnel",
+                sshHostKey = "ssh-ed25519 key",
+                sshPrivateKeyPassphrase = "passphrase",
+            )
+        assertThrows(IllegalArgumentException::class.java) { ServerDrafts.build(draft) }
+    }
+
+    @Test
     fun rejectsUnsupportedShadowsocksAndTuicOptions() {
         val shadowsocks =
             ServerDraft(

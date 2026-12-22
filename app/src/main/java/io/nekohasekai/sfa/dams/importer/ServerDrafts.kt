@@ -9,6 +9,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.net.IDN
+import java.net.InetAddress
 import java.util.UUID
 
 /**
@@ -148,7 +150,8 @@ object ServerDrafts {
 
     /** Construit le profil à partir du brouillon (léve IllegalArgumentException si invalide). */
     fun build(draft: ServerDraft): Importer.ParsedProfile {
-        val host = draft.host.trim()
+        val inputHost = draft.host.trim()
+        val host = validateServerHost(inputHost)
         if (host.isBlank()) throw IllegalArgumentException("Adresse du serveur requise.")
         if (draft.port !in 1..65535) throw IllegalArgumentException("Port invalide (1 à 65535).")
         val identity = draft.identity.trim()
@@ -172,6 +175,9 @@ object ServerDrafts {
                 throw IllegalArgumentException("Mot de passe ou clé privée SSH requis.")
             }
             if (draft.sshHostKey.trim().isBlank()) throw IllegalArgumentException("Empreinte/clé d'hôte SSH requise.")
+            if (draft.sshPrivateKeyPassphrase.isNotBlank() && draft.sshPrivateKey.isBlank()) {
+                throw IllegalArgumentException("La passphrase SSH nécessite une clé privée.")
+            }
         }
         val transport = draft.transport.trim().lowercase().ifBlank { "tcp" }
         if (draft.protocol in setOf(Importer.Protocol.VLESS, Importer.Protocol.VMESS, Importer.Protocol.TROJAN) && transport !in SUPPORTED_TRANSPORTS) {
@@ -218,6 +224,9 @@ object ServerDrafts {
             draft.vmessSecurity.trim().lowercase().ifBlank { "auto" }.let {
                 if (it in VMESS_SECURITIES) it else throw IllegalArgumentException("Chiffrement VMess non supporté : $it")
             }
+        if (draft.protocol == Importer.Protocol.VMESS && draft.alterId < 0) {
+            throw IllegalArgumentException("Alter ID VMess ne peut pas être négatif.")
+        }
 
         val outbound =
             try {
@@ -317,6 +326,47 @@ object ServerDrafts {
                     "${draft.protocol.key}|${host.lowercase()}|${draft.port}|$identity"
                 },
         )
+    }
+
+    /** Checks a domain, IPv4 or IPv6 literal without performing a DNS lookup. */
+    private fun validateServerHost(value: String): String {
+        if (value.isBlank()) throw IllegalArgumentException("Adresse du serveur requise.")
+        if (value.any { it.isWhitespace() || it.isISOControl() } ||
+            value.contains("://") || value.any { it in "/?#@" }
+        ) {
+            throw IllegalArgumentException("Adresse serveur invalide : indiquez un nom d'hôte ou une adresse IP sans chemin.")
+        }
+
+        val host = if (value.startsWith("[") && value.endsWith("]")) value.substring(1, value.length - 1) else value
+        if (host.startsWith("[") || host.endsWith("]") || host.isBlank()) {
+            throw IllegalArgumentException("Adresse IPv6 invalide.")
+        }
+        if (host.contains(':')) {
+            val validIpv6 = runCatching { InetAddress.getByName(host).address.size == 16 }.getOrDefault(false)
+            if (!validIpv6) throw IllegalArgumentException("Adresse IPv6 invalide.")
+            return host
+        }
+
+        if (host.all { it.isDigit() || it == '.' }) {
+            val octets = host.split('.')
+            if (octets.size != 4 || octets.any { octet ->
+                    val value = octet.toIntOrNull()
+                    value == null || value !in 0..255
+                }
+            ) {
+                throw IllegalArgumentException("Adresse IPv4 invalide.")
+            }
+            return host
+        }
+
+        val asciiHost = runCatching { IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES) }.getOrNull()
+        val labelsHost = asciiHost?.removeSuffix(".")
+        if (labelsHost.isNullOrBlank() || labelsHost.length > 253 ||
+            labelsHost.split('.').any { label -> label.isEmpty() || label.length > 63 }
+        ) {
+            throw IllegalArgumentException("Nom d'hôte invalide.")
+        }
+        return host
     }
 
     /** Configuration sing-box complète prête à être enregistrée comme profil local. */
