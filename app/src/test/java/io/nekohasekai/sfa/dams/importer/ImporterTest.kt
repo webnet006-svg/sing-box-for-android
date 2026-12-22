@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +58,16 @@ class ImporterTest {
         assertEquals("ws", profile.outbound.obj("transport").str("type"))
         assertEquals("true", profile.outbound.obj("tls").str("enabled"))
         assertEquals("VM Node", profile.displayName)
+    }
+
+    @Test
+    fun rejectsUnsupportedVmessCipher() {
+        val payload = """
+            {"v":"2","ps":"VM Node","add":"vm.example.com","port":"443","id":"550e8400-e29b-41d4-a716-446655440000","scy":"unsupported"}
+        """.trimIndent()
+        assertTrue(Importer.parse("vmess://${b64(payload)}").single() is Importer.Entry.Invalid)
+        assertFalse(Importer.isSupportedVmessSecurity("unsupported"))
+        assertTrue(Importer.isSupportedVmessSecurity("aes-128-gcm"))
     }
 
     @Test

@@ -351,7 +351,7 @@ object Importer {
         val uuid = root.string("id").trim()
         requireUuid(uuid)
         val security = root.string("scy").ifBlank { "auto" }.lowercase()
-        if (security !in VMESS_SECURITY) throw ImportFailure("unsupported VMess cipher")
+        if (!isSupportedVmessSecurity(security)) throw ImportFailure("unsupported VMess cipher")
 
         val network = root.string("net").ifBlank { "tcp" }.lowercase()
         val headerType = root.string("type").lowercase()
@@ -1047,6 +1047,8 @@ object Importer {
         "aes-128-gcm",
         "chacha20-poly1305",
     )
+
+    internal fun isSupportedVmessSecurity(value: String): Boolean = value in VMESS_SECURITY
 
     private fun requireUuid(value: String) {
         val canonical = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")

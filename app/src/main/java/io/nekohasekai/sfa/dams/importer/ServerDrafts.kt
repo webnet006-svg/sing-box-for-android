@@ -73,9 +73,6 @@ object ServerDrafts {
         isLenient = true
     }
 
-    private val VMESS_SECURITIES =
-        setOf("auto", "none", "zero", "aes-128-cfb", "aes-128-gcm", "chacha20-poly1305")
-
     // Keep this list aligned with sing-box's outbound Shadowsocks schema.
     // Accepting an arbitrary method only postpones the failure until startup.
     private val SHADOWSOCKS_METHODS =
@@ -222,7 +219,7 @@ object ServerDrafts {
             }
         val vmessSecurity =
             draft.vmessSecurity.trim().lowercase().ifBlank { "auto" }.let {
-                if (it in VMESS_SECURITIES) it else throw IllegalArgumentException("Chiffrement VMess non supporté : $it")
+                if (Importer.isSupportedVmessSecurity(it)) it else throw IllegalArgumentException("Chiffrement VMess non supporté : $it")
             }
         if (draft.protocol == Importer.Protocol.VMESS && draft.alterId < 0) {
             throw IllegalArgumentException("Alter ID VMess ne peut pas être négatif.")
