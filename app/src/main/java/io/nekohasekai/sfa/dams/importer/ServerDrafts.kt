@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -52,6 +53,8 @@ data class ServerDraft(
     val tuicPassword: String = "",
     val tuicCongestionControl: String = "bbr",
     val tuicRelayMode: String = "native",
+    internal val sourceConfig: String = "",
+    internal val sourceOutboundIndex: Int = -1,
 ) {
     val identityLabel: String
         get() =
@@ -67,6 +70,13 @@ data class ServerDraft(
 
 object ServerDrafts {
     private const val MAX_NAME_LENGTH = 80
+
+    private val modeledOutboundKeys =
+        setOf(
+            "type", "tag", "server", "server_port", "uuid", "flow", "security", "alter_id",
+            "password", "user", "private_key", "private_key_passphrase", "host_key", "method",
+            "plugin", "plugin_opts", "obfs", "congestion_control", "udp_relay_mode", "tls", "transport",
+        )
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -367,19 +377,86 @@ object ServerDrafts {
     }
 
     /** Configuration sing-box complète prête à être enregistrée comme profil local. */
-    fun buildConfig(draft: ServerDraft): String = Importer.buildConfig(build(draft).outbound)
+    fun buildConfig(draft: ServerDraft): String {
+        val generated = Importer.buildConfig(build(draft).outbound)
+        val source = draft.sourceConfig.takeIf { it.isNotBlank() } ?: return generated
+        val originalRoot = runCatching { json.parseToJsonElement(source).jsonObject }.getOrNull() ?: return generated
+        val originalOutbounds = originalRoot["outbounds"] as? JsonArray ?: return generated
+        val index = draft.sourceOutboundIndex
+        if (index !in originalOutbounds.indices) return generated
+        val originalOutbound = originalOutbounds[index] as? JsonObject ?: return generated
+        val generatedRoot = runCatching { json.parseToJsonElement(generated).jsonObject }.getOrNull() ?: return generated
+        val generatedOutbound = (generatedRoot["outbounds"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return generated
+        val mergedOutbound = mergeEditedOutbound(originalOutbound, generatedOutbound)
+        val mergedOutbounds = originalOutbounds.toMutableList().also { it[index] = mergedOutbound }
+        val mergedRoot = originalRoot.toMutableMap().also { it["outbounds"] = JsonArray(mergedOutbounds) }
+        return JsonObject(mergedRoot).toString()
+    }
+
+    private fun mergeEditedOutbound(original: JsonObject, generated: JsonObject): JsonObject {
+        if (original.string("type") != generated.string("type")) {
+            val originalTag = original.string("tag")
+            return if (originalTag.isBlank()) generated else JsonObject(generated + ("tag" to JsonPrimitive(originalTag)))
+        }
+
+        val preserved = original.filterKeys { it !in modeledOutboundKeys }.toMutableMap()
+        val edited = generated.toMutableMap()
+        original.string("tag").takeIf { it.isNotBlank() }?.let { edited["tag"] = JsonPrimitive(it) }
+
+        listOf("tls", "transport").forEach { key ->
+            val oldValue = original[key] as? JsonObject ?: return@forEach
+            val newValue = generated[key] as? JsonObject ?: return@forEach
+            edited[key] = mergeNestedOptions(key, oldValue, newValue)
+        }
+        preserved.putAll(edited)
+        return JsonObject(preserved)
+    }
+
+    private fun mergeNestedOptions(key: String, original: JsonObject, generated: JsonObject): JsonObject {
+        val modeledKeys =
+            when (key) {
+                "tls" -> setOf("enabled", "server_name", "insecure", "alpn", "utls", "reality")
+                "transport" -> setOf("type", "path", "headers", "service_name", "host")
+                else -> emptySet()
+            }
+        val result = original.filterKeys { it !in modeledKeys }.toMutableMap().also { it.putAll(generated) }
+        if (key == "transport") {
+            val oldHeaders = original["headers"] as? JsonObject
+            val newHeaders = generated["headers"] as? JsonObject
+            if (oldHeaders != null && newHeaders != null) {
+                result["headers"] = JsonObject(oldHeaders.filterKeys { it != "Host" } + newHeaders)
+            }
+        }
+        if (key == "tls") {
+            listOf("utls", "reality").forEach { child ->
+                val oldChild = original[child] as? JsonObject ?: return@forEach
+                val newChild = generated[child] as? JsonObject ?: return@forEach
+                val childModeled =
+                    if (child == "utls") {
+                        setOf("enabled", "fingerprint")
+                    } else {
+                        setOf("enabled", "public_key", "short_id")
+                    }
+                result[child] = JsonObject(oldChild.filterKeys { it !in childModeled } + newChild)
+            }
+        }
+        return JsonObject(result)
+    }
 
     /** Relit une configuration existante et reconstruit le brouillon (null si non prise en charge). */
     fun fromConfig(content: String): ServerDraft? {
         val root = runCatching { json.parseToJsonElement(content).jsonObject }.getOrNull() ?: return null
-        val outbound =
-            (root["outbounds"] as? JsonArray)
-                ?.filterIsInstance<JsonObject>()
-                ?.firstOrNull { candidate ->
+        val outboundEntries = root["outbounds"] as? JsonArray ?: return null
+        val selected =
+            outboundEntries.withIndex()
+                .firstOrNull { (_, entry) ->
+                    val candidate = entry as? JsonObject ?: return@firstOrNull false
                     val type = candidate.string("type").lowercase()
                     type in setOf("vless", "vmess", "trojan", "ssh", "shadowsocks", "hysteria2", "tuic") &&
                         candidate.string("server").isNotBlank()
                 } ?: return null
+        val sourceIndex = selected.index
+        val outbound = selected.value as? JsonObject ?: return null
 
         val protocol =
             when (outbound.string("type").lowercase()) {
@@ -455,6 +532,8 @@ object ServerDrafts {
             tuicPassword = outbound.string("password").takeIf { protocol == Importer.Protocol.TUIC }.orEmpty(),
             tuicCongestionControl = outbound.string("congestion_control").ifBlank { "bbr" },
             tuicRelayMode = outbound.string("udp_relay_mode").ifBlank { "native" },
+            sourceConfig = content,
+            sourceOutboundIndex = sourceIndex,
         )
     }
 

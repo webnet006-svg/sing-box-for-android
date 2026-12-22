@@ -206,6 +206,56 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun editingProfilePreservesRoutesOtherOutboundsAndAdvancedOptions() {
+        val source =
+            """
+            {
+              "log":{"level":"debug"},
+              "route":{"final":"custom-outbound"},
+              "outbounds":[
+                {"type":"direct","tag":"custom-outbound"},
+                {
+                  "type":"vless","tag":"my-proxy","server":"old.example.com","server_port":443,
+                  "uuid":"550e8400-e29b-41d4-a716-446655440000","multiplex":{"enabled":true},
+                  "tls":{"enabled":true,"server_name":"old.example.com","min_version":"1.2",
+                    "utls":{"enabled":true,"fingerprint":"chrome","custom_option":"keep"}},
+                  "transport":{"type":"ws","path":"/old","headers":{"Host":"old.example.com","X-Custom":"keep"},
+                    "early_data_header_name":"Sec-WebSocket-Protocol"}
+                }
+              ]
+            }
+            """.trimIndent()
+
+        val restored = ServerDrafts.fromConfig(source)
+        assertNotNull(restored)
+        val updated =
+            ServerDrafts.buildConfig(
+                restored!!.copy(
+                    host = "new.example.com",
+                    sni = "new.example.com",
+                    hostHeader = "new.example.com",
+                ),
+            )
+        val root = json.parseToJsonElement(updated).jsonObject
+        assertEquals("debug", root["log"]!!.jsonObject["level"]!!.jsonPrimitive.content)
+        assertEquals("custom-outbound", root["route"]!!.jsonObject["final"]!!.jsonPrimitive.content)
+        val outbounds = root["outbounds"]!!.jsonArray
+        assertEquals("direct", outbounds[0].jsonObject["type"]!!.jsonPrimitive.content)
+        val edited = outbounds[1].jsonObject
+        assertEquals("my-proxy", edited["tag"]!!.jsonPrimitive.content)
+        assertEquals("new.example.com", edited["server"]!!.jsonPrimitive.content)
+        assertTrue(edited["multiplex"]!!.jsonObject["enabled"]!!.jsonPrimitive.boolean)
+        val tls = edited["tls"]!!.jsonObject
+        assertEquals("1.2", tls["min_version"]!!.jsonPrimitive.content)
+        assertEquals("keep", tls["utls"]!!.jsonObject["custom_option"]!!.jsonPrimitive.content)
+        val transport = edited["transport"]!!.jsonObject
+        assertEquals("Sec-WebSocket-Protocol", transport["early_data_header_name"]!!.jsonPrimitive.content)
+        val headers = transport["headers"]!!.jsonObject
+        assertEquals("new.example.com", headers["Host"]!!.jsonPrimitive.content)
+        assertEquals("keep", headers["X-Custom"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun rejectsIncompleteDrafts() {
         val base = ServerDraft(host = "exemple.com", port = 443, identity = "uuid")
         assertThrows(IllegalArgumentException::class.java) {
