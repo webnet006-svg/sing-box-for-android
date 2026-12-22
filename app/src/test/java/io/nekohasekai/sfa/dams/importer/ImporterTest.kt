@@ -71,6 +71,18 @@ class ImporterTest {
     }
 
     @Test
+    fun rejectsMalformedVmessTlsAndAlterId() {
+        val prefix = "\"add\":\"vm.example.com\",\"port\":\"443\",\"id\":\"550e8400-e29b-41d4-a716-446655440000\""
+        val malformedTls = "{$prefix,\"tls\":{\"enabled\":true}}"
+        val negativeAlterId = "{$prefix,\"aid\":-1}"
+        val invalidAlterId = "{$prefix,\"aid\":\"many\"}"
+
+        assertTrue(Importer.parse("vmess://${b64(malformedTls)}").single() is Importer.Entry.Invalid)
+        assertTrue(Importer.parse("vmess://${b64(negativeAlterId)}").single() is Importer.Entry.Invalid)
+        assertTrue(Importer.parse("vmess://${b64(invalidAlterId)}").single() is Importer.Entry.Invalid)
+    }
+
+    @Test
     fun preservesVmessGrpcServiceName() {
         val payload = """
             {"v":"2","ps":"VM gRPC","add":"vm.example.com","port":"443","id":"550e8400-e29b-41d4-a716-446655440000",

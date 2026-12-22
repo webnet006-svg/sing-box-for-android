@@ -344,37 +344,45 @@ object Importer {
         val root = runCatching { json.parseToJsonElement(decoded).jsonObject }.getOrNull()
             ?: throw ImportFailure("invalid VMess JSON")
 
-        val server = root.string("add").trim()
+        val server = root.strictString("add").trim()
         if (server.isBlank()) throw ImportFailure("missing server")
         val port = root.int("port")
         if (port <= 0 || port > 65535) throw ImportFailure("invalid port")
-        val uuid = root.string("id").trim()
+        val uuid = root.strictString("id").trim()
         requireUuid(uuid)
-        val security = root.string("scy").ifBlank { "auto" }.lowercase()
+        val security = root.strictString("scy").ifBlank { "auto" }.lowercase()
         if (!isSupportedVmessSecurity(security)) throw ImportFailure("unsupported VMess cipher")
 
-        val network = root.string("net").ifBlank { "tcp" }.lowercase()
-        val headerType = root.string("type").lowercase()
+        val network = root.strictString("net").ifBlank { "tcp" }.lowercase()
+        val headerType = root.strictString("type").lowercase()
         if (network == "tcp" && headerType == "http") {
             throw ImportFailure("TCP/HTTP transport is not supported")
         }
-        val tlsValue = root.string("tls").lowercase()
-        if (tlsValue !in setOf("", "none", "tls", "1", "true")) {
+        val tlsValue = root.strictString("tls").lowercase()
+        if (tlsValue !in setOf("", "none", "tls", "0", "1", "false", "true")) {
             throw ImportFailure("unsupported VMess TLS value")
         }
         val tlsEnabled = tlsValue == "tls" || tlsValue == "1" || tlsValue == "true"
+        val alterIdValue = root["aid"]
+        val alterId =
+            if (alterIdValue == null) {
+                0
+            } else {
+                (alterIdValue as? JsonPrimitive)?.intOrNull
+                    ?: throw ImportFailure("invalid VMess alter ID")
+            }
+        if (alterId < 0) throw ImportFailure("invalid VMess alter ID")
         val transport = buildTransport(
             network = network,
-            host = root.string("host"),
-            path = root.string("path"),
-            serviceName = root.string("serviceName").ifBlank { root.string("service_name") },
+            host = root.strictString("host"),
+            path = root.strictString("path"),
+            serviceName = root.strictString("serviceName").ifBlank { root.strictString("service_name") },
             tls = tlsEnabled,
         )
-        val sni = root.string("sni").ifBlank { root.string("host") }.ifBlank { server }
+        val sni = root.strictString("sni").ifBlank { root.strictString("host") }.ifBlank { server }
         val alpn = parseAlpn(root["alpn"])
-        val fingerprint = root.string("fp")
+        val fingerprint = root.strictString("fp")
         val insecure = root.isTrue("allowInsecure", "insecure", "skip-cert-verify")
-        val alterId = root.int("aid")
 
         val outbound = outbound(Protocol.VMESS.key, server, port) {
             put("uuid", uuid)
@@ -386,7 +394,7 @@ object Importer {
 
         return finish(
             protocol = Protocol.VMESS,
-            displayName = root.string("ps").ifBlank { line.substringAfter('#', "") },
+            displayName = root.strictString("ps").ifBlank { line.substringAfter('#', "") },
             host = server,
             port = port,
             outbound = outbound,
@@ -873,6 +881,12 @@ object Importer {
 
     private fun JsonObject.string(key: String): String {
         return (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    }
+
+    private fun JsonObject.strictString(key: String): String {
+        val value = this[key] ?: return ""
+        return (value as? JsonPrimitive)?.contentOrNull
+            ?: throw ImportFailure("invalid VMess field: $key")
     }
 
     private fun JsonObject.int(key: String): Int {
