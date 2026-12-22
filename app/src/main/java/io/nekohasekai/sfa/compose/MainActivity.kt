@@ -843,6 +843,7 @@ class MainActivity :
         val isA2MSubScreen =
             currentRoute == io.nekohasekai.sfa.compose.navigation.A2MRoutes.SETTINGS_CONNECTION ||
                 currentRoute == io.nekohasekai.sfa.compose.navigation.A2MRoutes.SETTINGS_DNS ||
+                currentRoute == io.nekohasekai.sfa.compose.navigation.A2MRoutes.SETTINGS_NETWORK_DNS ||
                 currentRoute == io.nekohasekai.sfa.compose.navigation.A2MRoutes.SETTINGS_ENGINE ||
                 currentRoute == io.nekohasekai.sfa.compose.navigation.A2MRoutes.SETTINGS_HOTSPOT ||
                 currentRoute == io.nekohasekai.sfa.compose.navigation.A2MRoutes.SETTINGS_AUTOMATION ||

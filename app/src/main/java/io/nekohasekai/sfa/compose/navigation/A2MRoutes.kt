@@ -16,6 +16,7 @@ object A2MRoutes {
     /** Sous-écrans de Réglages (façon SniTunnel : Connexion, DNS). */
     const val SETTINGS_CONNECTION = "a2m/settings/connection"
     const val SETTINGS_DNS = "a2m/settings/dns"
+    const val SETTINGS_NETWORK_DNS = "a2m/settings/network-dns"
     const val SETTINGS_ENGINE = "a2m/settings/engine"
     const val SETTINGS_HOTSPOT = "a2m/settings/hotspot"
     const val SETTINGS_AUTOMATION = "a2m/settings/automation"

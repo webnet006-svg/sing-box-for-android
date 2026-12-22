@@ -29,6 +29,7 @@ import io.nekohasekai.sfa.compose.screen.am.A2MSettingsAutomationScreen
 import io.nekohasekai.sfa.compose.screen.am.A2MDiagnosticsScreen
 import io.nekohasekai.sfa.compose.screen.am.A2MSettingsDnsScreen
 import io.nekohasekai.sfa.compose.screen.am.A2MSettingsEngineScreen
+import io.nekohasekai.sfa.compose.screen.am.A2MNetworkDnsScreen
 import io.nekohasekai.sfa.compose.screen.am.A2MSettingsHotspotScreen
 import io.nekohasekai.sfa.compose.screen.am.A2MSettingsScreen
 import io.nekohasekai.sfa.compose.screen.am.A2MIPFinderScreen
@@ -275,6 +276,15 @@ fun NavHost(
 
         composable(A2MRoutes.SETTINGS_DNS) {
             A2MSettingsDnsScreen(
+                serviceStatus = serviceStatus,
+                dashboardViewModel = dashboardViewModel ?: viewModel(),
+                onBack = { navController.popBackStack() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        composable(A2MRoutes.SETTINGS_NETWORK_DNS) {
+            A2MNetworkDnsScreen(
                 serviceStatus = serviceStatus,
                 dashboardViewModel = dashboardViewModel ?: viewModel(),
                 onBack = { navController.popBackStack() },
