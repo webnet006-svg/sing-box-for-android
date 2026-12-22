@@ -5,6 +5,9 @@ import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.bg.VPNService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -151,22 +154,28 @@ internal object A2MProfileInfo {
         timeoutMs: Int = Settings.connectionTimeoutSec.coerceIn(1, 120) * 1000,
     ): Int? =
         withContext(Dispatchers.IO) {
-            val samples = buildList {
-                repeat(2) {
-                    val sample = runCatching {
-                        val start = System.nanoTime()
-                        java.net.Socket().use { socket ->
-                            check(VPNService.protectProbeSocket(socket)) {
-                                "Impossible d'isoler le test du tunnel VPN actif"
+            // A server card must stay responsive even when the global connection
+            // timeout is configured for a long tunnel handshake.
+            val probeTimeoutMs = timeoutMs.coerceIn(250, 15_000)
+            coroutineScope {
+                (0 until 2).map {
+                    async {
+                        runCatching {
+                            val start = System.nanoTime()
+                            java.net.Socket().use { socket ->
+                                check(VPNService.protectProbeSocket(socket)) {
+                                    "Impossible d'isoler le test du tunnel VPN actif"
+                                }
+                                socket.connect(java.net.InetSocketAddress(host, port), probeTimeoutMs)
                             }
-                            socket.connect(java.net.InetSocketAddress(host, port), timeoutMs)
+                            ((System.nanoTime() - start) / 1_000_000L).toInt()
                         }
-                        ((System.nanoTime() - start) / 1_000_000L).toInt()
-                    }.getOrNull()
-                    if (sample != null) add(sample)
+                            .getOrNull()
+                    }
+                }.awaitAll().filterNotNull().sorted().let { samples ->
+                    samples.getOrNull(if (samples.size > 1) 1 else 0)
                 }
             }
-            samples.sorted().getOrNull(samples.size / 2)?.toInt()
         }
 
     /** Serveurs DNS réellement déclarés dans la configuration (lecture seule). */
