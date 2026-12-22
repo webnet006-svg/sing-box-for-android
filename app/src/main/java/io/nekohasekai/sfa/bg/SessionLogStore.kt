@@ -8,7 +8,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
 
 /** Private, bounded copy of engine logs for diagnostics after the in-memory journal is gone. */
 object SessionLogStore {
@@ -35,19 +34,18 @@ object SessionLogStore {
                     val file = logFile()
                     file.parentFile?.mkdirs()
                     file.appendText(entries.joinToString(separator = "", postfix = "") { entry ->
-                        val level = when (entry.level) {
-                            LogEntry.LEVEL_DEBUG -> "DEBUG"
-                            LogEntry.LEVEL_INFO -> "INFO"
-                            LogEntry.LEVEL_WARN -> "WARN"
-                            LogEntry.LEVEL_ERROR -> "ERROR"
-                            else -> "DEFAULT"
-                        }
-                        val timestamp = if (entry.timestamp > 0) Date(entry.timestamp) else Date()
-                        val detail = buildString {
-                            append(redact(entry.message))
-                            if (!entry.stackTrace.isNullOrBlank()) append("\n").append(redact(entry.stackTrace))
-                        }
-                        "${timestampFormat.format(timestamp)} $level [${entry.source}] $detail\n"
+                    val level = when (entry.level) {
+                        0 -> "DEBUG"
+                        1 -> "INFO"
+                        2 -> "WARN"
+                        3 -> "ERROR"
+                        else -> "DEFAULT"
+                    }
+                    val timestamp = Date()
+                    val detail = buildString {
+                        append(redact(entry.message))
+                    }
+                    "${timestampFormat.format(timestamp)} $level [Libbox] $detail\n"
                     })
                     if (file.length() > MAX_BYTES_BEFORE_TRIM) trim(file)
                 }.onFailure { Log.e("SessionLogStore", "Unable to persist engine log batch", it) }
