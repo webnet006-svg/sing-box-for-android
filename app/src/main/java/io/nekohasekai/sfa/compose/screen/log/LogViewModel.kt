@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import io.nekohasekai.libbox.LogEntry
 import io.nekohasekai.sfa.compose.util.AnsiColorUtils
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.bg.SessionLogStore
 import io.nekohasekai.sfa.utils.AppLifecycleObserver
 import io.nekohasekai.sfa.utils.CommandClient
 import io.nekohasekai.sfa.utils.CommandTarget
@@ -102,6 +103,7 @@ class LogViewModel :
     }
 
     override fun clearLogs() {
+        SessionLogStore.clear()
         viewModelScope.launch(Dispatchers.Main) {
             allLogs.clear()
             bufferedLogs.clear()

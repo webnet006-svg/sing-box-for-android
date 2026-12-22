@@ -1,5 +1,7 @@
 package io.nekohasekai.sfa.compose.screen.am
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
@@ -40,7 +42,11 @@ import io.nekohasekai.sfa.compose.screen.log.LogLevel
 import io.nekohasekai.sfa.compose.screen.log.LogViewModel
 import io.nekohasekai.sfa.compose.screen.log.ProcessedLogEntry
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
+import io.nekohasekai.sfa.bg.SessionLogStore
 import io.nekohasekai.sfa.constant.Status
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val A2M_FILTER_LEVELS =
     listOf(
@@ -67,6 +73,23 @@ fun A2MJournalScreen(
     val scaffoldPadding = LocalScaffoldPadding.current
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val exportScope = androidx.compose.runtime.rememberCoroutineScope()
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        exportScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val content = SessionLogStore.read()
+                    require(content.isNotBlank()) { "Le journal persistant est vide." }
+                    val output = context.contentResolver.openOutputStream(uri)
+                        ?: error("Impossible d'ouvrir le fichier de destination.")
+                    output.bufferedWriter().use { it.write(content) }
+                }
+            }
+            val message = result.fold({ "Journal exporté" }, { "Échec de l'export : ${it.message ?: "erreur d'écriture"}" })
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val listState = rememberLazyListState()
     // `isAtBottom` du ViewModel porte l'état « auto-scroll activé » (même logique que LogScreen).
     val autoScrollEnabled by logViewModel.isAtBottom.collectAsState()
@@ -169,6 +192,9 @@ fun A2MJournalScreen(
                 android.widget.Toast.makeText(context, "Journal copié", android.widget.Toast.LENGTH_SHORT).show()
             }) {
                 Text("Copier", color = A2MColors.Accent)
+            }
+            TextButton(onClick = { exportLauncher.launch("a2m-journal.txt") }) {
+                Text("Exporter", color = A2MColors.Accent)
             }
             TextButton(onClick = { logViewModel.clearLogs() }) {
                 Text("Effacer", color = A2MColors.Muted)

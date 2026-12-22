@@ -13,6 +13,7 @@ import io.nekohasekai.libbox.OutboundGroupIterator
 import io.nekohasekai.libbox.StatusMessage
 import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.sfa.ktx.toList
+import io.nekohasekai.sfa.bg.SessionLogStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -241,6 +242,7 @@ open class CommandClient(
 
         override fun clearLogs() {
             if (!isActiveEpoch(epoch)) return
+            SessionLogStore.clear()
             getAllHandlers().forEach { it.clearLogs() }
         }
 
@@ -249,6 +251,7 @@ open class CommandClient(
                 return
             }
             val logs = messageList.toList()
+            SessionLogStore.append(logs)
             getAllHandlers().forEach { it.appendLogs(logs) }
         }
 
