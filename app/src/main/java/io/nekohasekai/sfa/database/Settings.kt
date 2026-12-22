@@ -138,7 +138,9 @@ object Settings {
     var allowBypass by dataStore.boolean(SettingsKey.ALLOW_BYPASS) { false }
 
     /** Bloqueur de publicités : injecte des règles de routage « block » au démarrage du tunnel. */
-    var adBlockEnabled by dataStore.boolean(SettingsKey.AD_BLOCK_ENABLED) { false }
+    // Activé par défaut pour les nouvelles installations. Une valeur déjà
+    // enregistrée, notamment une désactivation explicite, reste inchangée.
+    var adBlockEnabled by dataStore.boolean(SettingsKey.AD_BLOCK_ENABLED) { true }
 
     /** Contournement des réseaux privés (LAN) : trafic local hors du tunnel. */
     var bypassPrivateNetworks by dataStore.boolean(SettingsKey.BYPASS_PRIVATE_NETWORKS) { false }
