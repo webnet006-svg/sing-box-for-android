@@ -85,12 +85,21 @@ fun CrashReportDetailScreen(navController: NavController, reportId: String) {
         val zipFile = pendingZipFile
         pendingZipFile = null
         if (uri != null && zipFile != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { output ->
-                        zipFile.inputStream().use { input -> input.copyTo(output) }
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: error("Impossible d'ouvrir le fichier de destination")
+                        output.use {
+                            zipFile.inputStream().use { input -> input.copyTo(output) }
+                        }
                     }
                 }
+                android.widget.Toast.makeText(
+                    context,
+                    result.fold({ "Rapport exporté" }, { "Échec de l'export : ${it.message ?: "erreur d'écriture"}" }),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
@@ -101,12 +110,21 @@ fun CrashReportDetailScreen(navController: NavController, reportId: String) {
         val textFile = pendingTextFile
         pendingTextFile = null
         if (uri != null && textFile != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { output ->
-                        textFile.inputStream().use { input -> input.copyTo(output) }
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: error("Impossible d'ouvrir le fichier de destination")
+                        output.use {
+                            textFile.inputStream().use { input -> input.copyTo(output) }
+                        }
                     }
                 }
+                android.widget.Toast.makeText(
+                    context,
+                    result.fold({ "Journal texte exporté" }, { "Échec de l'export : ${it.message ?: "erreur d'écriture"}" }),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
