@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -66,6 +67,16 @@ object A2MNetworkInfo {
             context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) ==
                 PackageManager.PERMISSION_GRANTED
 
+    /** État réellement lu dans les réglages globaux Android. */
+    fun isAirplaneModeEnabled(context: Context): Boolean =
+        runCatching {
+            android.provider.Settings.Global.getInt(
+                context.contentResolver,
+                android.provider.Settings.Global.AIRPLANE_MODE_ON,
+                0,
+            ) == 1
+        }.getOrDefault(false)
+
     /**
      * Bascule le mode avion si la permission le permet. Retourne false quand
      * la bascule n'a pas pu être appliquée (l'interface repasse alors en
@@ -73,7 +84,8 @@ object A2MNetworkInfo {
      */
     suspend fun setAirplaneMode(context: Context, enabled: Boolean): Boolean =
         withContext(Dispatchers.IO) {
-            runCatching {
+            if (!canToggleAirplaneMode(context)) return@withContext false
+            val writeSucceeded = runCatching {
                 android.provider.Settings.Global.putInt(
                     context.contentResolver,
                     android.provider.Settings.Global.AIRPLANE_MODE_ON,
@@ -84,6 +96,12 @@ object A2MNetworkInfo {
                 )
                 true
             }.getOrDefault(false)
+            if (!writeSucceeded) return@withContext false
+            repeat(20) {
+                if (isAirplaneModeEnabled(context) == enabled) return@withContext true
+                delay(250)
+            }
+            isAirplaneModeEnabled(context) == enabled
         }
 }
 

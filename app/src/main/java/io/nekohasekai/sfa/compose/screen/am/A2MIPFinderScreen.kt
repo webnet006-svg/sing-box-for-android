@@ -828,7 +828,8 @@ private suspend fun runIpSearch(
     }
 
     var attempt = 0
-    var airplaneEnabledBySearch = false
+    val initialAirplaneMode = A2MNetworkInfo.isAirplaneModeEnabled(context)
+    var airplaneChangedBySearch = false
     try {
         if (canToggle()) {
             while (attempt < maxCycles && kotlinx.coroutines.currentCoroutineContext().isActive) {
@@ -839,11 +840,14 @@ private suspend fun runIpSearch(
                     onFallback()
                     break // bascule refusée → veille manuelle
                 }
-                airplaneEnabledBySearch = true
+                airplaneChangedBySearch = !initialAirplaneMode
                 delay(pauseMs)
                 onStatus("Tentative $attempt/$maxCycles — attente du réseau mobile…")
                 if (A2MNetworkInfo.setAirplaneMode(context, false)) {
-                    airplaneEnabledBySearch = false
+                    airplaneChangedBySearch = initialAirplaneMode
+                } else {
+                    onStatus("Tentative $attempt/$maxCycles — désactivation du mode avion non confirmée")
+                    break
                 }
                 var waited = 0
                 var found: String? = null
@@ -887,9 +891,9 @@ private suspend fun runIpSearch(
         // Sécurité : ne jamais laisser l'appareil en mode avion après une
         // annulation, une erreur ou la fin de la recherche. NonCancellable
         // garantit que la remise à zéro s'exécute même si le job est annulé.
-        if (airplaneEnabledBySearch) {
+        if (airplaneChangedBySearch) {
             withContext(kotlinx.coroutines.NonCancellable) {
-                A2MNetworkInfo.setAirplaneMode(context, false)
+                A2MNetworkInfo.setAirplaneMode(context, initialAirplaneMode)
             }
         }
     }
