@@ -198,15 +198,25 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     private fun scheduleReconnect() {
         if (status.value != Status.Started) return
         val delaySec = Settings.reconnectDelaySec.coerceIn(1, 120)
+        val maxAttempts = 3
         reconnectJob?.cancel()
         reconnectJob =
             idleModeScope.launch(Dispatchers.IO) {
                 delay(delaySec * 1_000L)
-                if (status.value != Status.Started) return@launch
-                runCatching { serviceReload0() }
-                    .onFailure {
-                        Log.w(TAG, "Reconnect after network change failed: ${it.message}")
+                repeat(maxAttempts) { attempt ->
+                    if (status.value != Status.Started) return@launch
+                    val result = runCatching { serviceReload0() }
+                    if (result.isSuccess) {
+                        Log.i(TAG, "Tunnel reconnected after network change (attempt ${attempt + 1})")
+                        return@launch
                     }
+                    val error = result.exceptionOrNull()
+                    Log.w(TAG, "Reconnect after network change failed (attempt ${attempt + 1}/$maxAttempts): ${error?.message}")
+                    if (attempt < maxAttempts - 1) delay((attempt + 1) * 2_000L)
+                }
+                GlobalEventBus.tryEmit(
+                    UiEvent.WarningMessage("La reconnexion après le changement de réseau a échoué. Vérifiez le réseau ou relancez le tunnel."),
+                )
             }
     }
 
