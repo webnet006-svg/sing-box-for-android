@@ -1053,7 +1053,7 @@ object Importer {
 
     private const val BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
-    private val VMESS_SECURITY = setOf(
+    internal val vmessSecurityOptions = listOf(
         "auto",
         "none",
         "zero",
@@ -1062,7 +1062,7 @@ object Importer {
         "chacha20-poly1305",
     )
 
-    internal fun isSupportedVmessSecurity(value: String): Boolean = value in VMESS_SECURITY
+    internal fun isSupportedVmessSecurity(value: String): Boolean = value in vmessSecurityOptions
 
     private fun requireUuid(value: String) {
         val canonical = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")

@@ -299,6 +299,17 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun vmessEditorOptionsMatchImporterValidation() {
+        assertEquals(
+            listOf("auto", "none", "zero", "aes-128-cfb", "aes-128-gcm", "chacha20-poly1305"),
+            Importer.vmessSecurityOptions,
+        )
+        Importer.vmessSecurityOptions.forEach { security ->
+            assertTrue(Importer.isSupportedVmessSecurity(security))
+        }
+    }
+
+    @Test
     fun rejectsSshPassphraseWithoutPrivateKey() {
         val draft =
             ServerDraft(

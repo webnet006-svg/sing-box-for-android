@@ -445,15 +445,21 @@ fun A2MServerEditorScreen(
             }
             if (draft.protocol == Importer.Protocol.VMESS) {
                 A2MChipRow(
-                    options =
-                            listOf(
-                                "auto" to "Auto",
-                                "aes-128-cfb" to "AES-128-CFB",
-                                "aes-128-gcm" to "AES-128",
-                                "chacha20-poly1305" to "ChaCha20",
-                        ),
+                    options = Importer.vmessSecurityOptions.map { security ->
+                        security to
+                            when (security) {
+                                "auto" -> "Auto"
+                                "none" -> "Aucun"
+                                "zero" -> "Zero"
+                                "aes-128-cfb" -> "AES-128-CFB"
+                                "aes-128-gcm" -> "AES-128-GCM"
+                                "chacha20-poly1305" -> "ChaCha20"
+                                else -> security
+                            }
+                    },
                     selected = draft.vmessSecurity,
                     onSelect = { draft = draft.copy(vmessSecurity = it) },
+                    scrollable = true,
                 )
                 A2MText(
                     label = "Alter ID",
