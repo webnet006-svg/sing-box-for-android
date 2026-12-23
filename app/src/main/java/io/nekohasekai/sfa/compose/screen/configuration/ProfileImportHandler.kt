@@ -121,9 +121,9 @@ class ProfileImportHandler(private val context: Context) {
                 return@withContext UriParseResult.Success(name = filename)
             }
 
-            decodeA2MTunnelText(dataString)?.let { return@withContext parseTextProfile(it) }
+            decodeA2MTunnelText(dataString)?.let { return@withContext parseUriTextProfile(it) }
             if (hasShareLink(dataString)) {
-                return@withContext parseTextProfile(dataString)
+                return@withContext parseUriTextProfile(dataString)
             }
 
             val content =
@@ -363,6 +363,22 @@ class ProfileImportHandler(private val context: Context) {
             is Importer.Entry.Invalid -> "Import"
         }
         return QRCodeParseResult.LocalProfile(name = name)
+    }
+
+    private fun parseUriTextProfile(text: String): UriParseResult {
+        val entries = Importer.parse(text)
+        val valid = entries.firstOrNull { it !is Importer.Entry.Invalid }
+            ?: return UriParseResult.Error(
+                entries.filterIsInstance<Importer.Entry.Invalid>().firstOrNull()?.reason
+                    ?: "Contenu non reconnu",
+            )
+        val name = when (valid) {
+            is Importer.Entry.Link -> valid.profile.profileName
+            is Importer.Entry.Config -> valid.name.ifBlank { "Export A2M" }
+            is Importer.Entry.Subscription -> "Abonnement"
+            is Importer.Entry.Invalid -> "Import"
+        }
+        return UriParseResult.Success(name = name)
     }
 
     private fun parseShareLink(text: String): QRCodeParseResult? =
