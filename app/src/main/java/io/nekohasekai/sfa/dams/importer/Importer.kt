@@ -529,9 +529,10 @@ object Importer {
             port = resolved.second
         }
 
-        if (method.isBlank()) throw ImportFailure("missing SS method")
+        val normalizedMethod = method.lowercase()
+        if (normalizedMethod.isBlank()) throw ImportFailure("missing SS method")
         if (password.isBlank()) throw ImportFailure("missing SS password")
-        if (!isSupportedShadowsocksMethod(method)) throw ImportFailure("unsupported SS method")
+        if (!isSupportedShadowsocksMethod(normalizedMethod)) throw ImportFailure("unsupported SS method")
 
         var plugin = query["plugin"].orEmpty()
         var pluginOptions = ""
@@ -549,7 +550,7 @@ object Importer {
         }
 
         val outbound = outbound(Protocol.SHADOWSOCKS.key, host, port) {
-            put("method", method)
+            put("method", normalizedMethod)
             put("password", password)
             if (plugin.isNotBlank()) {
                 put("plugin", plugin)
@@ -563,7 +564,7 @@ object Importer {
             host = host,
             port = port,
             outbound = outbound,
-            identity = "$method:$password",
+            identity = "$normalizedMethod:$password",
         )
     }
 

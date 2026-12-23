@@ -159,6 +159,13 @@ class ImporterTest {
     }
 
     @Test
+    fun normalizesShadowsocksMethodCase() {
+        val credentials = b64url("AES-256-GCM:secret")
+        val profile = singleLink(Importer.parse("ss://$credentials@ss.example.com:8388")).profile
+        assertEquals("aes-256-gcm", profile.outbound.str("method"))
+    }
+
+    @Test
     fun parsesLegacyShadowsocksBase64() {
         val payload = b64("aes-128-gcm:legacy@legacy.example.com:8000")
         val profile = singleLink(Importer.parse("ss://$payload#Legacy")).profile
