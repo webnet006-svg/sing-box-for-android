@@ -109,6 +109,34 @@ class ServerDraftsTest {
     }
 
     @Test
+    fun usesLegacyPathAsVmessGrpcServiceOnly() {
+        val grpc = ServerDrafts.build(
+            ServerDraft(
+                protocol = Importer.Protocol.VMESS,
+                host = "grpc.example.com",
+                identity = "550e8400-e29b-41d4-a716-446655440001",
+                security = "tls",
+                transport = "grpc",
+                path = "legacy-service",
+            ),
+        )
+        val grpcTransport = grpc.outbound["transport"]!!.jsonObject
+        assertEquals("legacy-service", grpcTransport["service_name"]!!.jsonPrimitive.content)
+
+        val websocket = ServerDrafts.build(
+            ServerDraft(
+                protocol = Importer.Protocol.VMESS,
+                host = "ws.example.com",
+                identity = "550e8400-e29b-41d4-a716-446655440001",
+                security = "tls",
+                transport = "ws",
+                path = "/websocket",
+            ),
+        )
+        assertFalse(websocket.outbound["transport"]!!.jsonObject.containsKey("service_name"))
+    }
+
+    @Test
     fun buildsAndRestoresSshWithPinnedHostKey() {
         val draft =
             ServerDraft(
