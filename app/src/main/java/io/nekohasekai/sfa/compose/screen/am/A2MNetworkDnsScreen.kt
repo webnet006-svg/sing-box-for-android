@@ -166,6 +166,7 @@ fun A2MNetworkDnsScreen(
                     )
                     SettingSwitch(
                         title = "Multiplexage",
+                        subtitle = "Active ou désactive le multiplexage des connexions du tunnel.",
                         checked = muxEnabled,
                         onCheckedChange = { muxEnabled = it },
                     )

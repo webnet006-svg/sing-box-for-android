@@ -68,7 +68,7 @@ import kotlinx.coroutines.withContext
  */
 
 @Composable
-private fun A2MSubScreenHeader(
+internal fun A2MSubScreenHeader(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
@@ -800,7 +800,7 @@ private fun AutomationActionRow(
 // ── Carte de sous-écran ─────────────────────────────────────────────────────
 
 @Composable
-private fun SubScreenCard(
+internal fun SubScreenCard(
     content: @Composable () -> Unit,
 ) {
     Column(
