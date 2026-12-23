@@ -324,7 +324,11 @@ object ServerDrafts {
                         network = transport,
                         host = draft.hostHeader.trim(),
                         path = draft.path.trim(),
-                        serviceName = draft.serviceName.trim(),
+                        serviceName = draft.serviceName.trim().ifBlank {
+                            // Compatibilité avec les anciens éditeurs VMess qui
+                            // stockent le service gRPC dans le champ path.
+                            if (transport == "grpc") draft.path.trim() else ""
+                        },
                         tls = tlsEnabled,
                     )?.let { put("transport", it) }
                 }

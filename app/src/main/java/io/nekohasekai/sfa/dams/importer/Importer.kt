@@ -372,11 +372,17 @@ object Importer {
                     ?: throw ImportFailure("invalid VMess alter ID")
             }
         if (alterId < 0) throw ImportFailure("invalid VMess alter ID")
+        // Plusieurs générateurs VMess historiques encodent le nom du service
+        // gRPC dans `path`. Ce repli est limité à gRPC : un chemin WebSocket
+        // ne doit jamais être transformé en nom de service gRPC.
+        val grpcServiceName = root.strictString("serviceName")
+            .ifBlank { root.strictString("service_name") }
+            .ifBlank { if (network == "grpc") root.strictString("path") else "" }
         val transport = buildTransport(
             network = network,
             host = root.strictString("host"),
             path = root.strictString("path"),
-            serviceName = root.strictString("serviceName").ifBlank { root.strictString("service_name") },
+            serviceName = grpcServiceName,
             tls = tlsEnabled,
         )
         val sni = root.strictString("sni").ifBlank { root.strictString("host") }.ifBlank { server }

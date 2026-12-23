@@ -95,6 +95,32 @@ class ImporterTest {
     }
 
     @Test
+    fun acceptsLegacyVmessGrpcPathAsServiceName() {
+        val payload = """
+            {"v":"2","ps":"VM gRPC legacy","add":"vm.example.com","port":"443",
+            "id":"550e8400-e29b-41d4-a716-446655440000","aid":"0","scy":"auto",
+            "net":"grpc","type":"none","path":"legacy-service","tls":"tls"}
+        """.trimIndent()
+        val profile = singleLink(Importer.parse("vmess://${b64(payload)}")).profile
+
+        assertEquals("grpc", profile.outbound.obj("transport").str("type"))
+        assertEquals("legacy-service", profile.outbound.obj("transport").str("service_name"))
+    }
+
+    @Test
+    fun doesNotConvertVmessWebSocketPathToGrpcServiceName() {
+        val payload = """
+            {"v":"2","ps":"VM WebSocket","add":"vm.example.com","port":"443",
+            "id":"550e8400-e29b-41d4-a716-446655440000","aid":"0","scy":"auto",
+            "net":"ws","type":"none","path":"/websocket","tls":"tls"}
+        """.trimIndent()
+        val profile = singleLink(Importer.parse("vmess://${b64(payload)}")).profile
+
+        assertEquals("ws", profile.outbound.obj("transport").str("type"))
+        assertTrue(profile.outbound.obj("transport").get("service_name") == null)
+    }
+
+    @Test
     fun rejectsInvalidVlessUuid() {
         val entry = Importer.parse("vless://not-a-uuid@example.com:443?security=tls").single()
         assertTrue(entry is Importer.Entry.Invalid)
