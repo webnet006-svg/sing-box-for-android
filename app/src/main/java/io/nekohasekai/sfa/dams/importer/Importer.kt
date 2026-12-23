@@ -578,6 +578,7 @@ object Importer {
         val sni = query.firstValue("sni", "peer").ifBlank { host }
         val insecure = query.isTrue("insecure", "allowInsecure", "allow_insecure", "skip-cert-verify")
         val alpn = parseAlpn(query["alpn"])
+        val fingerprint = query.firstValue("fp", "fingerprint")
 
         val obfsType = query["obfs"].orEmpty().lowercase()
         if (obfsType.isNotBlank() && obfsType != "salamander" && obfsType != "gecko") {
@@ -599,7 +600,7 @@ object Importer {
                     },
                 )
             }
-            buildTls(true, sni, insecure, alpn, "", null)?.let { put("tls", it) }
+            buildTls(true, sni, insecure, alpn, fingerprint, null)?.let { put("tls", it) }
         }
 
         return finish(
@@ -636,13 +637,14 @@ object Importer {
         val sni = query.firstValue("sni", "peer").ifBlank { host }
         val insecure = query.isTrue("allow_insecure", "insecure", "allowInsecure", "skip-cert-verify")
         val alpn = parseAlpn(query["alpn"]).ifEmpty { listOf("h3") }
+        val fingerprint = query.firstValue("fp", "fingerprint")
 
         val outbound = outbound(Protocol.TUIC.key, host, port) {
             put("uuid", uuid)
             put("password", password)
             if (congestion.isNotBlank()) put("congestion_control", congestion)
             if (relayMode.isNotBlank()) put("udp_relay_mode", relayMode)
-            buildTls(true, sni, insecure, alpn, "", null)?.let { put("tls", it) }
+            buildTls(true, sni, insecure, alpn, fingerprint, null)?.let { put("tls", it) }
         }
 
         return finish(

@@ -362,6 +362,8 @@ object ShareExport {
         if (tls?.bool("insecure") == true) params += "insecure" to "1"
         val alpn = tls?.stringList("alpn").orEmpty()
         if (alpn.isNotEmpty()) params += "alpn" to alpn.joinToString(",")
+        val fingerprint = (tls?.get("utls") as? JsonObject)?.string("fingerprint").orEmpty()
+        if (fingerprint.isNotBlank()) params += "fp" to fingerprint
         return params
     }
 

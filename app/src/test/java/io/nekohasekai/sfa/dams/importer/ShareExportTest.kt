@@ -236,6 +236,27 @@ class ShareExportTest {
     }
 
     @Test
+    fun preservesHysteria2TlsFingerprintAcrossShareRoundTrip() {
+        val config =
+            ServerDrafts.buildConfig(
+                ServerDraft(
+                    protocol = Importer.Protocol.HYSTERIA2,
+                    host = "hy.example.com",
+                    identity = "secret",
+                    security = "tls",
+                    fingerprint = "chrome",
+                ),
+            )
+        val exported = ShareExport.export(config, "HY2")!!
+        assertTrue(exported.shareUri.contains("fp=chrome"))
+        val parsed = linkOf(exported.shareUri)
+        assertEquals(
+            "chrome",
+            parsed.outbound["tls"]!!.jsonObject["utls"]!!.jsonObject["fingerprint"]!!.jsonPrimitive.content,
+        )
+    }
+
+    @Test
     fun exportsTuicRoundTrippable() {
         val link =
             "tuic://11111111-2222-3333-4444-555555555555:secret@tu.example.com:443" +
