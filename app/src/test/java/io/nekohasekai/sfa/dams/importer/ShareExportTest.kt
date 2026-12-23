@@ -3,6 +3,7 @@ package io.nekohasekai.sfa.dams.importer
 import java.net.URLDecoder
 import kotlin.io.encoding.Base64
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
