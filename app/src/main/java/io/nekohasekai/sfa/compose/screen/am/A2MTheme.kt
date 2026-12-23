@@ -14,21 +14,21 @@ import androidx.compose.ui.unit.dp
 
 /** Palette Cyber Security commune aux écrans A2M TUN. */
 object A2MDesignTokens {
-    val background = Color(0xFF06152E)
-    val backgroundDeep = Color(0xFF030C1C)
-    val backgroundHalo = Color(0xFF14418A)
-    val cardTop = Color(0x7314325F)
-    val cardBottom = Color(0xB30A1E46)
-    val border = Color(0x3850A0FF)
-    val cyan = Color(0xFF20DFFF)
-    val blue = Color(0xFF287BFF)
-    val violet = Color(0xFF9A8CFF)
-    val success = Color(0xFF2BF0A8)
+    val background = Color(0xFF020D25)
+    val backgroundDeep = Color(0xFF010817)
+    val backgroundHalo = Color(0xFF082E72)
+    val cardTop = Color(0xFF123462)
+    val cardBottom = Color(0xFF0B2045)
+    val border = Color(0xFF1764B8)
+    val cyan = Color(0xFF00D9F5)
+    val blue = Color(0xFF1677FF)
+    val violet = Color(0xFFA855F7)
+    val success = Color(0xFF00E6B8)
     val warning = Color(0xFFFFC93C)
     val error = Color(0xFFFF5C6C)
-    val text = Color(0xFFE8F2FF)
-    val textSecondary = Color(0xFF8CA6C8)
-    val disabled = Color(0xFF4A6A99)
+    val text = Color(0xFFF5F9FF)
+    val textSecondary = Color(0xFF9CB3D2)
+    val disabled = Color(0xFF58749A)
     val cardShape = RoundedCornerShape(22.dp)
     val tileShape = RoundedCornerShape(14.dp)
     val pillShape = RoundedCornerShape(999.dp)
@@ -78,7 +78,7 @@ object A2MColors {
         private set
 
     /** Surface d'une tuile interne (icône, chip) légèrement plus sombre que la carte. */
-    var Tile by mutableStateOf(Color(0xFF102A50))
+    var Tile by mutableStateOf(Color(0xFF0A234A))
         private set
 
     var BackgroundBrush by mutableStateOf(

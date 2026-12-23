@@ -104,7 +104,7 @@ object A2MThemeCatalog {
             A2MPalette(
                 "a2m", "A2M", "Cyber sécurité, bleu nuit et cyan",
                 false,
-                t("0xFF14418A", "0xFF06152E", "0xFF20DFFF", "0xFF9A8CFF", "0xFFE8F2FF", "0xFF8CA6C8", "0xFF4A6A99", "0x3850A0FF", "0x7314325F", "0xB30A1E46", "0xFF102A50", "0xFFFF5C6C", "0xFFFFC93C"),
+                t("0xFF082E72", "0xFF020D25", "0xFF00D9F5", "0xFFA855F7", "0xFFF5F9FF", "0xFF9CB3D2", "0xFF58749A", "0xFF1764B8", "0xFF123462", "0xFF0B2045", "0xFF0A234A", "0xFFFF5C6C", "0xFFFFC93C"),
                 emptyList(),
             ),
         )
@@ -112,7 +112,7 @@ object A2MThemeCatalog {
             A2MPalette(
                 "a2m", "A2M", "Cyber sécurité, bleu nuit et cyan",
                 true,
-                t("0xFF14418A", "0xFF06152E", "0xFF20DFFF", "0xFF9A8CFF", "0xFFE8F2FF", "0xFF8CA6C8", "0xFF4A6A99", "0x3850A0FF", "0x7314325F", "0xB30A1E46", "0xFF102A50", "0xFFFF5C6C", "0xFFFFC93C"),
+                t("0xFF082E72", "0xFF020D25", "0xFF00D9F5", "0xFFA855F7", "0xFFF5F9FF", "0xFF9CB3D2", "0xFF58749A", "0xFF1764B8", "0xFF123462", "0xFF0B2045", "0xFF0A234A", "0xFFFF5C6C", "0xFFFFC93C"),
                 emptyList(),
             ),
         )

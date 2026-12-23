@@ -195,53 +195,29 @@ fun A2MTUNHomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
-            // ── En-tête : marque + bouton journal ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier =
-                    Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(A2MColors.Tile)
-                        .border(1.dp, A2MColors.CardBorderSelected.copy(alpha = 0.55f), RoundedCornerShape(11.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = painterResource(R.drawable.a2m_tun_logo),
-                        contentDescription = "Logo A2M TUN",
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                Text(
-                    text = "A2M TUN",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = A2MColors.Text,
-                    modifier = Modifier.padding(start = 10.dp),
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Box(
-                    modifier =
-                    Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, A2MColors.CardBorder, RoundedCornerShape(12.dp))
-                        .clickable { onNavigate(A2MRoutes.JOURNAL) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Description,
-                        contentDescription = "Journal",
-                        tint = A2MColors.Muted,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            }
+            // ── En-tête de marque : style commun aux écrans principaux ──
+            A2MBrandHeader(
+                subtitle = "Tunnel VPN sécurisé",
+                modifier = Modifier.padding(top = 6.dp),
+                action = {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(A2MColors.Tile.copy(alpha = 0.72f))
+                            .border(1.dp, A2MColors.CardBorder, RoundedCornerShape(15.dp))
+                            .clickable { onNavigate(A2MRoutes.JOURNAL) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Description,
+                            contentDescription = "Journal",
+                            tint = A2MColors.Accent,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                },
+            )
 
             // ── Orbe sous l'en-tête, façon référence ──
             Spacer(modifier = Modifier.height(4.dp))

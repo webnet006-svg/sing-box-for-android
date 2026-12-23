@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -613,59 +614,51 @@ fun A2MServersScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Serveurs",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = A2MColors.Text,
-                        )
-                        Text(
-                            text =
-                            if (uiState.profiles.isEmpty()) {
-                                "Aucune configuration enregistrée"
-                            } else {
-                                "${uiState.profiles.size} configuration(s) · " +
-                                    "${uiState.selectedProfileName ?: "aucune sélectionnée"}"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = A2MColors.Muted,
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            if (selectionMode) {
-                                selectionMode = false
-                                selectedIds = emptySet()
-                            } else {
-                                selectionMode = true
+                A2MBrandHeader(
+                    subtitle = "Serveurs VPN",
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            IconButton(
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectionMode = false
+                                        selectedIds = emptySet()
+                                    } else {
+                                        selectionMode = true
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (selectionMode) Icons.Filled.Close else Icons.Filled.Checklist,
+                                    contentDescription = if (selectionMode) "Annuler la sélection" else "Sélectionner",
+                                    tint = if (selectionMode) A2MColors.Accent else A2MColors.Muted,
+                                )
                             }
-                        },
-                    ) {
-                        Icon(
-                            imageVector = if (selectionMode) Icons.Filled.Close else Icons.Filled.Checklist,
-                            contentDescription = if (selectionMode) "Annuler la sélection" else "Sélectionner",
-                            tint = if (selectionMode) A2MColors.Accent else A2MColors.Muted,
-                        )
-                    }
-                    IconButton(
-                        onClick = { showImportSheet = true },
-                        enabled = !isImporting,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Importer un serveur",
-                            tint = A2MColors.Accent,
-                        )
-                    }
-                }
+                            IconButton(
+                                onClick = { showImportSheet = true },
+                                enabled = !isImporting,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = "Importer un serveur",
+                                    tint = A2MColors.Accent,
+                                )
+                            }
+                        }
+                    },
+                )
+                Text(
+                    text =
+                    if (uiState.profiles.isEmpty()) {
+                        "Aucune configuration enregistrée"
+                    } else {
+                        "${uiState.profiles.size} configuration(s) · " +
+                            "${uiState.selectedProfileName ?: "aucune sélectionnée"}"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = A2MColors.Muted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
 
             if (uiState.profiles.isEmpty()) {
@@ -775,7 +768,7 @@ fun A2MServersScreen(
                             },
                         )
                         A2MServerActionChip(
-                            label = if (selectingFastest) "Reconnexion…" else "Sélectionner le plus rapide",
+                            label = if (selectingFastest) "Reconnexion…" else "Plus rapide",
                             icon = Icons.Filled.Speed,
                             enabled = !selectingFastest && !testAllRunning,
                             onClick = { selectFastest() },
@@ -1523,10 +1516,10 @@ private fun A2MServerActionChip(
         modifier =
         Modifier
             .clip(A2MShapes.chip)
-            .background(if (selected) A2MColors.Tile else A2MColors.BackgroundMid)
+            .background(if (selected) A2MColors.Accent.copy(alpha = 0.16f) else A2MColors.BackgroundMid)
             .border(
                 1.dp,
-                if (selected) accent.copy(alpha = 0.7f) else A2MColors.CardBorder,
+                if (selected) accent else A2MColors.CardBorder,
                 A2MShapes.chip,
             )
             .clickable(enabled = enabled) { A2MClickFeedback.applyConfigured(feedbackContext); onClick() }
@@ -1593,8 +1586,12 @@ private fun ServerRow(
             .clip(A2MShapes.card)
             .background(A2MColors.CardBrush)
             .border(
-                width = 1.dp,
-                color = if (selected) A2MColors.CardBorderSelected else A2MColors.CardBorder,
+                width = if (active) 2.dp else if (selected) 1.5.dp else 1.dp,
+                color = when {
+                    active -> A2MColors.Accent
+                    selected -> A2MColors.CardBorderSelected
+                    else -> A2MColors.CardBorder
+                },
                 shape = A2MShapes.card,
             )
             .combinedClickable(
@@ -1998,7 +1995,7 @@ private fun ImportOption(
     }
 }
 
-/** Champ de recherche compact, style pilule. */
+/** Champ de recherche compact, style pilule, sans modifier la requête métier. */
 @Composable
 private fun A2MSearchField(
     query: String,
@@ -2009,9 +2006,10 @@ private fun A2MSearchField(
         modifier =
         Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
             .clip(A2MShapes.chip)
             .background(A2MColors.CardBrush)
-            .border(1.dp, A2MColors.CardBorder, A2MShapes.chip)
+            .border(1.dp, A2MColors.CardBorderSelected.copy(alpha = 0.7f), A2MShapes.chip)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2019,8 +2017,8 @@ private fun A2MSearchField(
         Icon(
             imageVector = Icons.Filled.Search,
             contentDescription = null,
-            tint = A2MColors.Faint,
-            modifier = Modifier.size(18.dp),
+            tint = A2MColors.Accent,
+            modifier = Modifier.size(21.dp),
         )
         androidx.compose.foundation.text.BasicTextField(
             value = query,
