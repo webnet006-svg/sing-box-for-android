@@ -586,6 +586,29 @@ class A2MConfigDecorationsTest {
     }
 
     @Test
+    fun fullTunnelRoutingNormalizesTunAndHijacksDns() {
+        val config =
+            """{"inbounds":[{"type":"tun","tag":"tun-in","auto_route":false,"strict_route":false}],"outbounds":[{"type":"vless","tag":"proxy"}],"route":{"rules":[]}}"""
+
+        val root = parse(A2MConfigDecorations.withFullTunnelRouting(config))
+        val tun = root["inbounds"]!!.jsonArray.single().jsonObject
+        assertTrue(tun["auto_route"]!!.jsonPrimitive.boolean)
+        assertTrue(tun["strict_route"]!!.jsonPrimitive.boolean)
+        assertTrue(root["route"]!!.jsonObject["auto_detect_interface"]!!.jsonPrimitive.boolean)
+        assertEquals("proxy", root["route"]!!.jsonObject["final"]!!.jsonPrimitive.content)
+        assertEquals(
+            "hijack-dns",
+            root["route"]!!.jsonObject["rules"]!!.jsonArray.first().jsonObject["action"]!!.jsonPrimitive.content,
+        )
+    }
+
+    @Test
+    fun fullTunnelRoutingDoesNotChangeProxyOnlyConfiguration() {
+        val config = """{"outbounds":[{"type":"vless","tag":"proxy"}]}"""
+        assertEquals(config, A2MConfigDecorations.withFullTunnelRouting(config))
+    }
+
+    @Test
     fun decorateKeepsOriginalWhenUnparseable() {
         val broken = "not json at all"
         assertEquals(

@@ -40,6 +40,7 @@ import io.nekohasekai.sfa.ktx.hasPermission
 import io.nekohasekai.sfa.utils.AppLifecycleObserver
 import io.nekohasekai.sfa.vendor.Vendor
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -94,10 +95,13 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     private val notification = ServiceNotification(status, service)
     private lateinit var commandServer: CommandServer
     private val idleModeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Scope owned by the Android service; no startup/cleanup work outlives it. */
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val idleModeUpdates = Channel<Boolean>(Channel.UNLIMITED)
     private var lifecycleJob: Job? = null
     private var backgroundStopJob: Job? = null
     private var reconnectJob: Job? = null
+    private var startupJob: Job? = null
     /** Serialise settings/network reloads; libbox does not support concurrent reload RPCs. */
     private val reloadMutex = Mutex()
 
@@ -667,28 +671,31 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         updatePauseState()
     }
 
-    @OptIn(DelicateCoroutinesApi::class)
     private fun stopService() {
-        if (status.value != Status.Started) return
+        if (status.value == Status.Stopped || status.value == Status.Stopping) return
         status.value = Status.Stopping
         cancelBackgroundJobs()
+        startupJob?.cancel()
+        startupJob = null
         DefaultNetworkMonitor.setNetworkChangedListener(null)
         if (receiverRegistered) {
             service.unregisterReceiver(receiver)
             receiverRegistered = false
         }
         notification.close()
-        GlobalScope.launch(Dispatchers.IO) {
+        serviceScope.launch {
             val pfd = fileDescriptor
             if (pfd != null) {
                 pfd.close()
                 fileDescriptor = null
             }
             DefaultNetworkMonitor.stop()
-            closeService()
-            commandServer.apply {
-                close()
-//                Seq.destroyRef(refnum)
+            if (::commandServer.isInitialized) closeService()
+            if (::commandServer.isInitialized) {
+                commandServer.apply {
+                    close()
+//                    Seq.destroyRef(refnum)
+                }
             }
             Libbox.discardPowerReportDraft()
             PowerReportManager.refresh()
@@ -738,10 +745,9 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         }
     }
 
-    @OptIn(DelicateCoroutinesApi::class)
     @Suppress("SameReturnValue")
     internal fun onStartCommand(): Int {
-        if (status.value != Status.Stopped) return Service.START_NOT_STICKY
+        if (status.value != Status.Stopped) return Service.START_STICKY
         status.value = Status.Starting
         notification.show(lastProfileName, R.string.status_starting)
 
@@ -761,26 +767,34 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         }
         startLifecycleObserver()
 
-        GlobalScope.launch(Dispatchers.IO) {
+        startupJob = serviceScope.launch {
             Settings.startedByUser = true
             try {
                 Application.application.setupLibbox()
                 startCommandServer()
+                if (status.value != Status.Starting) return@launch
             } catch (e: Exception) {
+                if (e is CancellationException) return@launch
                 stopAndAlert(Alert.StartCommandServer, e.message)
                 return@launch
             }
             startService()
         }
-        return Service.START_NOT_STICKY
+        // Android peut recréer le service après une pression mémoire. Le stop
+        // explicite appelle stopSelf(), donc ce mode ne relance pas un tunnel
+        // que l'utilisateur vient réellement d'arrêter.
+        return Service.START_STICKY
     }
 
     internal fun onBind(): IBinder = binder
 
     internal fun onDestroy() {
+        startupJob?.cancel()
+        startupJob = null
         cancelBackgroundJobs()
         idleModeUpdates.cancel()
         idleModeScope.cancel()
+        serviceScope.cancel()
         binder.close()
     }
 

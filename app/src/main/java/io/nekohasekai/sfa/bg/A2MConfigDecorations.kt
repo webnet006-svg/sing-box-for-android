@@ -125,6 +125,16 @@ object A2MConfigDecorations {
             applicable = { parseRoot(it)["dns"] is JsonObject },
             transform = ::normalizeDns,
         )
+        // Les anciens profils peuvent contenir un TUN sans les options qui
+        // empêchent Android de laisser passer une route hors VPN. Cette
+        // normalisation est volontairement limitée aux inbounds TUN et ne
+        // modifie pas les profils proxy-only.
+        apply(
+            "Routage tunnel intégral",
+            true,
+            applicable = { hasTunInbound(it) },
+            transform = ::withFullTunnelRouting,
+        )
         apply("Routage LAN", bypassPrivate, transform = ::withBypassPrivateNetworks)
         apply("DNS personnalisé", dns != null) { withDnsOverride(it, requireNotNull(dns)) }
         apply("Moteur réseau", engine != null) { withEngine(it, requireNotNull(engine)) }
@@ -204,6 +214,13 @@ object A2MConfigDecorations {
     private fun routeMap(root: MutableMap<String, JsonElement>): MutableMap<String, JsonElement> =
         (root["route"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
 
+    private fun hasTunInbound(content: String): Boolean =
+        ((parseRoot(content)["inbounds"] as? JsonArray)
+            ?.any { contentOf((it as? JsonObject)?.get("type")) == "tun" }) == true
+
+    private fun contentOf(element: JsonElement?): String? =
+        (element as? JsonPrimitive)?.content
+
     private fun encode(root: MutableMap<String, JsonElement>): String =
         json.encodeToString(JsonObject.serializer(), JsonObject(root))
 
@@ -214,6 +231,67 @@ object A2MConfigDecorations {
         rules.add(0, rule)
         route["rules"] = JsonArray(rules)
     }
+
+    /**
+     * Force le chemin Android du TUN à couvrir IPv4/IPv6 et à rester strict.
+     * `auto_route` permet à VPNService d'installer les routes par défaut et
+     * `strict_route` évite qu'un flux contourne le TUN lors d'un changement
+     * d'interface. Les champs sont définis sur chaque inbound TUN existant,
+     * sans créer de faux inbound pour une configuration proxy-only.
+     */
+    fun withFullTunnelRouting(content: String): String =
+        runCatching {
+            val root = parseRoot(content)
+            val inbounds = root["inbounds"] as? JsonArray ?: return@runCatching content
+            var changed = false
+            val updatedInbounds = inbounds.map { element ->
+                val inbound = element as? JsonObject ?: return@map element
+                if (contentOf(inbound["type"]) != "tun") return@map element
+                val updated = inbound.toMutableMap()
+                if ((updated["auto_route"] as? JsonPrimitive)?.content != "true") {
+                    updated["auto_route"] = JsonPrimitive(true)
+                    changed = true
+                }
+                if ((updated["strict_route"] as? JsonPrimitive)?.content != "true") {
+                    updated["strict_route"] = JsonPrimitive(true)
+                    changed = true
+                }
+                JsonObject(updated)
+            }
+            root["inbounds"] = JsonArray(updatedInbounds)
+
+            val route = routeMap(root)
+            if ((route["auto_detect_interface"] as? JsonPrimitive)?.content != "true") {
+                route["auto_detect_interface"] = JsonPrimitive(true)
+                changed = true
+            }
+            // Un profil peut être valide tout en ayant `route.final=direct`.
+            // Pour un TUN Android cela signifie que le trafic est capturé puis
+            // ressort directement, ce qui contredit le mode tunnel intégral.
+            // On conserve les sélecteurs/urltest existants, mais on remplace
+            // seulement un final direct/block/dns ou absent par le premier
+            // sortant capable de porter le trafic.
+            val outbounds = outboundListOf(root)
+            val proxyTag = proxyTagOf(root, outbounds)
+            val currentFinal = (route["final"] as? JsonPrimitive)?.content
+            val currentFinalType = outbounds.firstOrNull { outboundTag(it) == currentFinal }?.let(::outboundType)
+            if (proxyTag != null && (currentFinal == null || currentFinalType?.let { it in nonProxyOutboundTypes } == true)) {
+                route["final"] = JsonPrimitive(proxyTag)
+                changed = true
+            }
+            val rules = (route["rules"] as? JsonArray)?.toMutableList() ?: mutableListOf()
+            val hasDnsHijack = rules.any { rule ->
+                val objectRule = rule as? JsonObject
+                contentOf(objectRule?.get("action")) == "hijack-dns"
+            }
+            if (!hasDnsHijack) {
+                rules.add(0, buildJsonObject { put("protocol", "dns"); put("action", "hijack-dns") })
+                route["rules"] = JsonArray(rules)
+                changed = true
+            }
+            root["route"] = JsonObject(route)
+            if (changed) encode(root) else content
+        }.getOrThrow()
 
     private val nonProxyOutboundTypes = setOf("direct", "block", "dns")
     private val nonDialingOutboundTypes = nonProxyOutboundTypes + setOf("selector", "urltest")
