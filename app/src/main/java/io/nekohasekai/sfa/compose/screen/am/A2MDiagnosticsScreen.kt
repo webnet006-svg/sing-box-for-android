@@ -144,7 +144,7 @@ fun A2MDiagnosticsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            A2MSubScreenHeader(
+            A2MDiagnosticsSubScreenHeader(
                 title = "Diagnostic",
                 subtitle = "Comprendre pourquoi la connexion échoue, avec les données réelles du moteur.",
                 onBack = onBack,
@@ -332,7 +332,7 @@ fun A2MDiagnosticsScreen(
 }
 
 @Composable
-private fun A2MSubScreenHeader(
+private fun A2MDiagnosticsSubScreenHeader(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
