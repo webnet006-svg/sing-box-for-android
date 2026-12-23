@@ -128,6 +128,16 @@ object CrashReportManager {
             metadataFile.copyTo(File(reportDir, METADATA_FILE_NAME), overwrite = true)
             metadataFile.delete()
         }
+        // Preserve the last engine diagnostics with the crash report. The
+        // persistent store already redacts credentials and is bounded, so this
+        // remains useful for DNS/TLS/transport failures without exposing the
+        // active configuration.
+        runCatching {
+            val engineLog = SessionLogStore.read().trim()
+            if (engineLog.isNotEmpty()) {
+                File(reportDir, GO_LOG_FILE_NAME).writeText(engineLog + "\n")
+            }
+        }
         if (configFile.exists()) {
             val configContent = runCatching { configFile.readText() }.getOrNull()?.trim()
             if (!configContent.isNullOrEmpty()) {
