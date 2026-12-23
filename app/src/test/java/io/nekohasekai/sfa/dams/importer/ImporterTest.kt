@@ -177,15 +177,21 @@ class ImporterTest {
     @Test
     fun parsesTuic() {
         val link =
-            "tuic://uuid-2:password@tuic.example.com:443" +
-                "?congestion_control=bbr&udp_relay_mode=native&sni=tuic.example.com#TU"
+            "tuic://550e8400-e29b-41d4-a716-446655440002:password@tuic.example.com:443" +
+            "?congestion_control=bbr&udp_relay_mode=native&sni=tuic.example.com#TU"
         val profile = singleLink(Importer.parse(link)).profile
 
         assertEquals(Importer.Protocol.TUIC, profile.protocol)
-        assertEquals("uuid-2", profile.outbound.str("uuid"))
+        assertEquals("550e8400-e29b-41d4-a716-446655440002", profile.outbound.str("uuid"))
         assertEquals("password", profile.outbound.str("password"))
         assertEquals("bbr", profile.outbound.str("congestion_control"))
         assertEquals("native", profile.outbound.str("udp_relay_mode"))
+    }
+
+    @Test
+    fun rejectsInvalidTuicUuid() {
+        val entry = Importer.parse("tuic://uuid-2:password@tuic.example.com:443").single()
+        assertTrue(entry is Importer.Entry.Invalid)
     }
 
     @Test

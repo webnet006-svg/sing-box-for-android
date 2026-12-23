@@ -617,6 +617,7 @@ object Importer {
         val uuid = uri.userInfo.substring(0, separator).trim()
         val password = uri.userInfo.substring(separator + 1)
         if (uuid.isBlank()) throw ImportFailure("missing TUIC UUID")
+        requireUuid(uuid)
         if (password.isBlank()) throw ImportFailure("missing TUIC password")
 
         val query = uri.query
