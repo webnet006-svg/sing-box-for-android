@@ -89,16 +89,6 @@ object ServerDrafts {
 
     // Keep this list aligned with sing-box's outbound Shadowsocks schema.
     // Accepting an arbitrary method only postpones the failure until startup.
-    private val SHADOWSOCKS_METHODS =
-        setOf(
-            "none", "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
-            "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
-            "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm",
-            "2022-blake3-chacha20-poly1305", "aes-128-ctr", "aes-192-ctr",
-            "aes-256-ctr", "aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
-            "rc4-md5", "chacha20-ietf", "xchacha20",
-        )
-
     private val TUIC_CONGESTION_CONTROLS = setOf("cubic", "new_reno", "bbr")
     private val TUIC_RELAY_MODES = setOf("native", "quic")
 
@@ -206,7 +196,7 @@ object ServerDrafts {
         }
         if (draft.protocol == Importer.Protocol.SHADOWSOCKS) {
             val method = draft.shadowsocksMethod.trim().lowercase()
-            if (method !in SHADOWSOCKS_METHODS) {
+            if (!Importer.isSupportedShadowsocksMethod(method)) {
                 throw IllegalArgumentException("Méthode Shadowsocks non supportée : ${draft.shadowsocksMethod}.")
             }
         }

@@ -150,6 +150,15 @@ class ImporterTest {
     }
 
     @Test
+    fun rejectsInboundOnlyShadowsocksMethodForOutbound() {
+        val credentials = b64url("aes-128-ctr:secret")
+        val entry = Importer.parse("ss://$credentials@ss.example.com:8388").single()
+        assertTrue(entry is Importer.Entry.Invalid)
+        assertFalse(Importer.isSupportedShadowsocksMethod("aes-128-ctr"))
+        assertTrue(Importer.isSupportedShadowsocksMethod("aes-256-gcm"))
+    }
+
+    @Test
     fun parsesLegacyShadowsocksBase64() {
         val payload = b64("aes-128-gcm:legacy@legacy.example.com:8000")
         val profile = singleLink(Importer.parse("ss://$payload#Legacy")).profile
