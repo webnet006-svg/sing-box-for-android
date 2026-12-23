@@ -101,6 +101,15 @@ class A2MConfigDecorationsTest {
     // ── DNS personnalisé ─────────────────────────────────────────────────────
 
     @Test
+    fun normalizesLegacyDnsTypeNamesWithoutGuessingUnknownValues() {
+        assertEquals("https", A2MConfigDecorations.normalizeDnsType("DoH"))
+        assertEquals("tls", A2MConfigDecorations.normalizeDnsType("dot"))
+        assertEquals("quic", A2MConfigDecorations.normalizeDnsType("DOQ"))
+        assertEquals("udp", A2MConfigDecorations.normalizeDnsType("dns"))
+        assertEquals(null, A2MConfigDecorations.normalizeDnsType("resolver-local"))
+    }
+
+    @Test
     fun dnsOverrideUsesNewFormatAndRoutesServerNameThroughBootstrap() {
         val config =
             """{"outbounds":[{"type":"vmess","tag":"proxy","server":"vpn.example.com"}],""" +

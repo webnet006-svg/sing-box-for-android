@@ -48,7 +48,9 @@ fun A2MNetworkDnsScreen(
     val adBlockState by BoxService.adBlockSessionState.collectAsState()
 
     var dnsEnabled by remember { mutableStateOf(Settings.dnsOverrideEnabled) }
-    var dnsType by remember { mutableStateOf(Settings.dnsRemoteType) }
+    var dnsType by remember {
+        mutableStateOf(A2MConfigDecorations.normalizeDnsType(Settings.dnsRemoteType) ?: "https")
+    }
     var dnsServer by remember { mutableStateOf(Settings.dnsRemoteServer) }
     var bootstrap by remember { mutableStateOf(Settings.dnsBootstrapServer) }
     var adBlock by remember { mutableStateOf(Settings.adBlockEnabled) }

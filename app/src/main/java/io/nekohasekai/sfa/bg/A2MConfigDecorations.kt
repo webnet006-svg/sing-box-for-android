@@ -36,6 +36,21 @@ object A2MConfigDecorations {
         val bootstrapServer: String,
     )
 
+    private val supportedDnsTypes = setOf("https", "tls", "quic", "udp")
+
+    /**
+     * Converts names used by older A2M settings to the sing-box DNS server
+     * types accepted by the current engine. Unknown values are not guessed.
+     */
+    internal fun normalizeDnsType(value: String): String? =
+        when (value.trim().lowercase()) {
+            "https", "doh" -> "https"
+            "tls", "dot" -> "tls"
+            "quic", "doq" -> "quic"
+            "udp", "dns" -> "udp"
+            else -> null
+        }
+
     /** Réglages moteur : MTU, pile TUN, multiplexage, niveau de journal. */
     data class EngineOptions(
         val mtuMode: String,
@@ -597,7 +612,7 @@ object A2MConfigDecorations {
         runCatching {
             // Invalid overrides are reported to the service; never silently keep
             // the old DNS while the preference claims the override is active.
-            require(override.type in setOf("https", "tls", "quic", "udp")) { "Type DNS non pris en charge : ${override.type}" }
+            require(override.type in supportedDnsTypes) { "Type DNS non pris en charge : ${override.type}" }
             require(isValidDnsServer(override.remoteServer)) { "Serveur DNS distant invalide" }
             require(override.bootstrapServer.isNotBlank() &&
                 // Le bootstrap est un serveur UDP sans resolver : il doit être

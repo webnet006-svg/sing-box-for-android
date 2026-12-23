@@ -396,7 +396,10 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         val dnsOverride =
             if (dnsOverrideEnabled) {
                 A2MConfigDecorations.DnsOverride(
-                    type = Settings.dnsRemoteType,
+                    // Migrate values written by older settings screens before
+                    // constructing the engine object. An unknown value is
+                    // deliberately disabled instead of being guessed.
+                    type = A2MConfigDecorations.normalizeDnsType(Settings.dnsRemoteType) ?: "https",
                     remoteServer = Settings.dnsRemoteServer.trim(),
                     bootstrapServer = Settings.dnsBootstrapServer.trim(),
                 )
