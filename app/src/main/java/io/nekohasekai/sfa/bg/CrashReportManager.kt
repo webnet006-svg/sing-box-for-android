@@ -82,12 +82,13 @@ object CrashReportManager {
         try {
             val writer = StringWriter()
             throwable.printStackTrace(PrintWriter(writer))
-            File(workingDir, PENDING_JVM_CRASH_FILE_NAME).writeText(writer.toString())
+            File(workingDir, PENDING_JVM_CRASH_FILE_NAME).writeText(SessionLogStore.redact(writer.toString()))
             val metadata = JSONObject().apply {
                 put("source", "Application")
                 put("crashedAt", formatTimestampISO8601(Date()))
+                put("thread", thread.name)
                 put("exceptionName", throwable.javaClass.name)
-                put("exceptionReason", throwable.message ?: "")
+                put("exceptionReason", SessionLogStore.redact(throwable.message ?: ""))
                 put("processName", Application.application.packageName)
                 put("appVersion", BuildConfig.VERSION_CODE.toString())
                 put("appMarketingVersion", BuildConfig.VERSION_NAME)
