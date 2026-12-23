@@ -2,6 +2,8 @@ package io.nekohasekai.sfa.dams.importer
 
 import java.net.URLDecoder
 import kotlin.io.encoding.Base64
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -99,6 +101,34 @@ class ShareExportTest {
             )
 
         assertNull(ShareExport.export(config, "SSH clé"))
+    }
+
+    @Test
+    fun exportsAndImportsSshPasswordLinkWithPinnedHostKey() {
+        val config =
+            ServerDrafts.buildConfig(
+                ServerDraft(
+                    protocol = Importer.Protocol.SSH,
+                    host = "ssh.exemple.com",
+                    port = 2222,
+                    identity = "p@ss:word",
+                    sshUser = "tunnel",
+                    sshHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake",
+                ),
+            )
+
+        val exported = ShareExport.export(config, "SSH sécurisé")!!
+        assertTrue(exported.shareUri.startsWith("ssh://"))
+        val parsed = linkOf(exported.shareUri)
+        assertEquals(Importer.Protocol.SSH, parsed.protocol)
+        assertEquals("ssh.exemple.com", parsed.host)
+        assertEquals(2222, parsed.port)
+        assertEquals("tunnel", parsed.outbound["user"]!!.jsonPrimitive.content)
+        assertEquals("p@ss:word", parsed.outbound["password"]!!.jsonPrimitive.content)
+        assertEquals(
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake",
+            parsed.outbound["host_key"]!!.jsonArray.first().jsonPrimitive.content,
+        )
     }
 
     @Test
