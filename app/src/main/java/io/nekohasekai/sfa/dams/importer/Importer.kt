@@ -972,7 +972,7 @@ object Importer {
         val index = line.indexOf("://")
         if (index <= 0) return null
         return when (val scheme = line.substring(0, index).lowercase()) {
-            "vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "tuic" -> scheme
+            "vless", "vmess", "trojan", "ssh", "ss", "hysteria2", "hy2", "tuic" -> scheme
             else -> null
         }
     }
