@@ -202,6 +202,15 @@ class ImporterTest {
     }
 
     @Test
+    fun acceptsLegacyTrojanGrpcPathAsServiceName() {
+        val link = "trojan://pass@tr.example.com:443?type=grpc&path=trojan-service&sni=tr.example.com"
+        val profile = singleLink(Importer.parse(link)).profile
+
+        assertEquals("grpc", profile.outbound.obj("transport").str("type"))
+        assertEquals("trojan-service", profile.outbound.obj("transport").str("service_name"))
+    }
+
+    @Test
     fun parsesBase64Subscription() {
         val trojan = "trojan://pass@tr.example.com:443#TR"
         val subscription = b64("$vlessLink\n$trojan")

@@ -424,11 +424,14 @@ object Importer {
             null
         }
         val network = query.firstValue("type", "network").ifBlank { "tcp" }.lowercase()
+        val serviceName = query.firstValue("serviceName", "service_name").ifBlank {
+            if (network == "grpc") query["path"].orEmpty() else ""
+        }
         val transport = buildTransport(
             network = network,
             host = query["host"].orEmpty(),
             path = query["path"].orEmpty(),
-            serviceName = query.firstValue("serviceName", "service_name"),
+            serviceName = serviceName,
             tls = tlsEnabled,
         )
         val sni = query.firstValue("sni", "peer").ifBlank { query["host"].orEmpty() }
