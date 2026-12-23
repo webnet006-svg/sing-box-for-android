@@ -1,6 +1,7 @@
 package io.nekohasekai.sfa.dams.importer
 
 import java.io.ByteArrayOutputStream
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -45,6 +46,8 @@ object ShareExport {
         val shareUri: String,
         val simpleLink: String,
         val codedLink: String,
+        /** Lien a2mtun:// codé qui embarque le lien de partage, pas le JSON complet. */
+        val codedShareLink: String,
     )
 
     fun export(
@@ -64,6 +67,7 @@ object ShareExport {
                 shareUri = shareUri,
                 simpleLink = simpleLink(shareUri),
                 codedLink = codedLink(config),
+                codedShareLink = codedLink(shareUri),
             )
         }
 
@@ -91,6 +95,7 @@ object ShareExport {
             shareUri = shareUri,
             simpleLink = simpleLink(shareUri),
             codedLink = codedLink(config),
+            codedShareLink = codedLink(shareUri),
         )
     }
 
@@ -117,7 +122,20 @@ object ShareExport {
 
     fun simpleLink(shareUri: String): String = SIMPLE_PREFIX + encode(shareUri)
 
-    fun codedLink(config: String): String = CODED_PREFIX + Base64.UrlSafe.encode(gzip(config))
+    /** Encapsule et compresse n'importe quel texte importable (JSON ou lien). */
+    fun codedLink(content: String): String = CODED_PREFIX + Base64.UrlSafe.encode(gzip(content))
+
+    /** Décode un lien `a2mtun://server/...`, y compris un encodage imbriqué. */
+    fun decodeSimpleLink(link: String): String? {
+        if (!link.startsWith(SIMPLE_PREFIX)) return null
+        var decoded = link.removePrefix(SIMPLE_PREFIX)
+        repeat(3) {
+            val next = runCatching { URLDecoder.decode(decoded, "UTF-8") }.getOrNull() ?: return null
+            if (next == decoded) return decoded
+            decoded = next
+        }
+        return decoded
+    }
 
     /** Décode un lien `a2mtun://config/…` (null si altéré ou non compressé). */
     fun decodeCoded(link: String): String? {

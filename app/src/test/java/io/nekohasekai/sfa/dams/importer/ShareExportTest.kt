@@ -43,6 +43,8 @@ class ShareExportTest {
         assertTrue(exported.shareUri.startsWith("vless://"))
         assertTrue(exported.simpleLink.startsWith("a2mtun://server/"))
         assertTrue(exported.codedLink.startsWith("a2mtun://config/"))
+        assertTrue(exported.codedShareLink.startsWith("a2mtun://config/"))
+        assertEquals(exported.shareUri, ShareExport.decodeCoded(exported.codedShareLink))
 
         val parsed = linkOf(exported.shareUri)
         assertEquals("exemple.com", parsed.host)
@@ -172,6 +174,31 @@ class ShareExportTest {
         val exported = ShareExport.export(ServerDrafts.buildConfig(vlessDraft), "Nom")!!
         val segment = exported.simpleLink.removePrefix("a2mtun://server/")
         assertEquals(exported.shareUri, URLDecoder.decode(segment, "UTF-8"))
+        assertEquals(exported.shareUri, ShareExport.decodeSimpleLink(exported.simpleLink))
+    }
+
+    @Test
+    fun decodesNestedA2mServerLinkAndShadowsocksPayload() {
+        val link =
+            "a2mtun://server/ss%3A%2F%2FY2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpiZmY0OTAwYy03ZDU4LTQ5YjktYTc2OC1mODhhYTdjODMwNDI%3D%40frv-1.oppktnl.com%3A443%23%255BSS%255D%2520FRV%25201-shadowsocks-ws."
+        val decoded = ShareExport.decodeSimpleLink(link)
+        assertEquals(
+            "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpiZmY0OTAwYy03ZDU4LTQ5YjktYTc2OC1mODhhYTdjODMwNDI=@frv-1.oppktnl.com:443#[SS] FRV 1-shadowsocks-ws.",
+            decoded,
+        )
+        val parsed = Importer.parse(link).filterIsInstance<Importer.Entry.Link>().single().profile
+        assertEquals(Importer.Protocol.SHADOWSOCKS, parsed.protocol)
+        assertEquals("frv-1.oppktnl.com", parsed.host)
+        assertEquals(443, parsed.port)
+    }
+
+    @Test
+    fun importerAcceptsGroupedA2mCodedLinks() {
+        val exported = ShareExport.export(ServerDrafts.buildConfig(vlessDraft), "Nom")!!
+        val entries = Importer.parse("A2M TUN — export\n=== Nom ===\n${exported.codedLink}")
+        val profile = entries.filterIsInstance<Importer.Entry.Config>().single()
+        assertEquals("[Config] exemple.com", profile.name)
+        assertEquals(ServerDrafts.buildConfig(vlessDraft), profile.content)
     }
 
     @Test

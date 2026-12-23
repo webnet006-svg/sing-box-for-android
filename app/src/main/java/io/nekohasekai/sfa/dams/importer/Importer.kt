@@ -97,6 +97,26 @@ object Importer {
                     listOf(Entry.Invalid("fichier .a2m : ${decoded.message}"))
             }
         }
+
+        // Les exports groupés A2M peuvent contenir plusieurs liens codés,
+        // précédés d'un titre humain. On décode chaque ligne reconnue avant
+        // d'appliquer le parseur habituel aux liens ou aux JSON embarqués.
+        val tunnelEntries =
+            text.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("a2mtun://config/") || it.startsWith("a2mtun://server/") }
+                .flatMap { line ->
+                    val decoded =
+                        if (line.startsWith("a2mtun://config/")) {
+                            ShareExport.decodeCoded(line)
+                        } else {
+                            ShareExport.decodeSimpleLink(line)
+                        }
+                    if (decoded == null) emptySequence() else parseSupported(decoded.trim(), 0).asSequence()
+                }
+                .toList()
+        if (tunnelEntries.isNotEmpty()) return tunnelEntries
+
         val normalized = normalize(text)
         if (normalized.isBlank()) {
             return listOf(Entry.Invalid("empty content"))

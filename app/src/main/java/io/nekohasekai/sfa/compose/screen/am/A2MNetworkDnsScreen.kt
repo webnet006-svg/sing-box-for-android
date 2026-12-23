@@ -111,7 +111,7 @@ fun A2MNetworkDnsScreen(
                         AdBlockSessionState.Loading -> "Chargement des règles…"
                         AdBlockSessionState.Failed -> "Échec : configuration sans règles appliquée"
                         AdBlockSessionState.Error -> "Échec du rechargement"
-                        AdBlockSessionState.Disabled -> "Activé au prochain démarrage du tunnel"
+                        AdBlockSessionState.Disabled -> "Désactivé dans la session du tunnel"
                     },
                     checked = adBlock,
                     onCheckedChange = { adBlock = it },

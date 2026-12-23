@@ -16,7 +16,6 @@ import io.nekohasekai.sfa.database.TypedProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.URLDecoder
 import java.util.Date
 
 class ProfileImportHandler(private val context: Context) {
@@ -77,6 +76,13 @@ class ProfileImportHandler(private val context: Context) {
                 return@withContext importJsonConfiguration(dataString, filename)
             }
 
+            // Un fichier texte peut contenir un lien A2M TUN ou un lien de
+            // partage standard, même si son extension n'est pas .a2m.
+            decodeA2MTunnelText(dataString)?.let { return@withContext importText(it) }
+            if (hasShareLink(dataString)) {
+                return@withContext importText(dataString)
+            }
+
             // Try to decode as ProfileContent (the old way)
             val content =
                 try {
@@ -113,6 +119,11 @@ class ProfileImportHandler(private val context: Context) {
 
             if (isJsonConfiguration(dataString)) {
                 return@withContext UriParseResult.Success(name = filename)
+            }
+
+            decodeA2MTunnelText(dataString)?.let { return@withContext parseTextProfile(it) }
+            if (hasShareLink(dataString)) {
+                return@withContext parseTextProfile(dataString)
             }
 
             val content =
@@ -333,10 +344,7 @@ class ProfileImportHandler(private val context: Context) {
         val value = data.trim()
         return when {
             value.startsWith("a2mtun://config/") -> ShareExport.decodeCoded(value)
-            value.startsWith("a2mtun://server/") -> {
-                val encoded = value.removePrefix("a2mtun://server/")
-                runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrNull()
-            }
+            value.startsWith("a2mtun://server/") -> ShareExport.decodeSimpleLink(value)
             else -> null
         }
     }

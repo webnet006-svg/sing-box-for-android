@@ -49,12 +49,24 @@ class ClipboardImporter(private val context: Context) {
     suspend fun importA2MEntries(entries: List<A2MExportFile.Entry>): Outcome = withContext(Dispatchers.IO) {
         try {
             val result = importEntries(
-                entries.map { entry ->
-                    Importer.Entry.Config(
-                        name = entry.name,
-                        content = entry.config,
-                        dedupKey = Importer.dedupKeyOfConfig(entry.config),
-                    )
+                entries.flatMap { entry ->
+                    // Un export A2M peut contenir un JSON complet, mais aussi
+                    // un lien standard/A2M. On conserve le JSON tel quel et
+                    // on laisse le parseur central traiter les liens.
+                    val parsed = Importer.parse(entry.config)
+                    if (parsed.any { it is Importer.Entry.Link || it is Importer.Entry.Subscription } &&
+                        parsed.none { it is Importer.Entry.Invalid }
+                    ) {
+                        parsed
+                    } else {
+                        listOf(
+                            Importer.Entry.Config(
+                                name = entry.name,
+                                content = entry.config,
+                                dedupKey = Importer.dedupKeyOfConfig(entry.config),
+                            ),
+                        )
+                    }
                 },
             )
             when {

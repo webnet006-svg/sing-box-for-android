@@ -180,6 +180,12 @@ fun A2MExportSheet(
                     onCopy = { clipboard.setText(AnnotatedString(exported.codedLink)) },
                     onQr = { qr = "A2mtun:// codé" to exported.codedLink },
                 )
+                A2MExportRow(
+                    title = "Lien A2mtun:// codé (lien)",
+                    subtitle = "Lien de partage compressé et encodé (compatible avec l'import A2M)",
+                    onCopy = { clipboard.setText(AnnotatedString(exported.codedShareLink)) },
+                    onQr = { qr = "A2mtun:// lien codé" to exported.codedShareLink },
+                )
             }
 
             A2MFileExportRow(
